@@ -3,7 +3,7 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '11';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '12';        // 更新するときは index.html の ?v= と一緒に上げる
 const KEY_STORE = 's2t_gemini_api_key';
 const MODE_STORE = 's2t_mode';
 const TEXT_STORE = 's2t_text';
@@ -13,14 +13,29 @@ const UNDO_STORE = 's2t_undo';
 // モデル。設定で選ばなければ（おまかせ）この既定を使う。既定はアプリの更新で変える
 const DEFAULT_MODELS = {
   live: 'gemini-transcribe-live-1',   // 文字起こし
-  fast: 'gemini-3.5-flash-lite',      // 整える・話題別・要点（速い）
-  smart: 'gemini-3.5-flash',          // 議事録・メール（少し遅いが正確）
+  fast: 'gemini-flash-lite-latest',   // 整える・話題別・要点（速い）。-latest は Google が常に最新版に差し替える
+  smart: 'gemini-3.5-flash',          // 議事録・メール（少し遅いが正確）。使えなくなったら fast の既定で行う
 };
 const MODELS_STORE = 's2t_models';
 let models = {};
 try { models = JSON.parse(localStorage.getItem(MODELS_STORE) || '{}') || {}; } catch (e) { models = {}; }
-let liveFallback = false;   // 選んだ文字起こしモデルが使えなかったら、この接続からおまかせに戻す
-function modelFor(slot) { return (slot === 'live' && liveFallback) ? DEFAULT_MODELS.live : (models[slot] || DEFAULT_MODELS[slot]); }
+// 文字起こしのモデルが使えなくなったとき（廃止など）の代わり。設定を保存すると元に戻す
+let liveOverride = null;
+const liveTried = new Set();
+function modelFor(slot) { return (slot === 'live' && liveOverride) ? liveOverride : (models[slot] || DEFAULT_MODELS[slot]); }
+// 代わりの文字起こしモデルを探す：まずおまかせ、だめなら Google の一覧から文字起こし用（transcribe-live）を探す
+async function pickLiveAlternative() {
+  const cands = [DEFAULT_MODELS.live];
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': getKey() } });
+    const j = await r.json();
+    const list = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('bidiGenerateContent'))
+      .map((m) => m.name.replace(/^models\//, '')).filter((id) => /transcribe/i.test(id) && /live/i.test(id));
+    list.sort((a, b) => (/preview|exp/i.test(a) - /preview|exp/i.test(b)));   // 正式版を先に
+    cands.push(...list);
+  } catch (e) { /* 一覧が取れなければおまかせだけ */ }
+  return cands.find((id) => !liveTried.has(id)) || null;
+}
 const CLEAN_CHUNK = 3000;                       // 長い文章は約 3,000 字ずつ整える
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const params = new URLSearchParams(location.search);
@@ -246,7 +261,7 @@ async function checkModel(slot, model, key) {
     await callModelOnce(model, '「OK」とだけ返してください。', 'テスト', key);
     show(true, '✓ 使えます');
   } catch (e) {
-    show(false, '✗ ' + e.message.replace(/設定でモデルを選び直してください。|もう一度押してください。/, ''));
+    show(false, /有料枠のみ/.test(e.message) ? '✗ 有料枠のみ' : '✗ ' + e.message.replace(/設定でモデルを選び直してください。|もう一度押してください。/, ''));
   }
 }
 Object.entries(MODEL_SELECTS).forEach(([slot, sel]) => {
@@ -266,7 +281,7 @@ $('saveKey').onclick = () => {
   if (sel) { mode = sel.value; localStorage.setItem(MODE_STORE, mode); }
   models = {}; Object.entries(MODEL_SELECTS).forEach(([k, s2]) => { if (s2.value) models[k] = s2.value; });
   localStorage.setItem(MODELS_STORE, JSON.stringify(models));
-  liveFallback = false;
+  liveOverride = null; liveTried.clear();
   closeSetup();
   setStatus('保存しました。');
   render();
@@ -416,12 +431,16 @@ function splitForClean(text) {
 // 選んだモデルが使えない（見つからない・無料枠なし）ときは、おまかせのモデルでやり直す
 let modelNote = '';
 async function callModel(slot, sys, text) {
-  const chosen = modelFor(slot);
-  try { return await callModelOnce(chosen, sys, text); }
-  catch (e) {
-    if (!e.unusable || chosen === DEFAULT_MODELS[slot]) throw e;
-    modelNote = `選んだモデル（${chosen}）が使えないため、おまかせ（${DEFAULT_MODELS[slot]}）で行いました。`;
-    return await callModelOnce(DEFAULT_MODELS[slot], sys, text);
+  // 選んだモデル → その用途のおまかせ → 速いほうのおまかせ（常に最新版）の順に試す
+  const cands = [...new Set([modelFor(slot), DEFAULT_MODELS[slot], DEFAULT_MODELS.fast])];
+  for (let i = 0; i < cands.length; i++) {
+    try {
+      const out = await callModelOnce(cands[i], sys, text);
+      if (i > 0) modelNote = `モデル（${cands[0]}）が使えないため、${cands[i]} で行いました。`;
+      return out;
+    } catch (e) {
+      if (!e.unusable || i === cands.length - 1) throw e;
+    }
   }
 }
 async function callModelOnce(model, sys, text, key) {
@@ -435,7 +454,7 @@ async function callModelOnce(model, sys, text, key) {
   if (!r.ok) {
     const msg = (j.error && j.error.message) || ('HTTP ' + r.status);
     const noFree = r.status === 429 && /limit: 0\b/.test(msg);
-    const err = new Error(noFree ? `このモデル（${model}）は無料枠では使えません。設定でモデルを選び直してください。`
+    const err = new Error(noFree ? `このモデル（${model}）は有料枠のみです。設定でモデルを選び直してください。`
       : r.status === 429 ? '無料枠の上限に達しました。しばらく待ってからもう一度押してください。'
       : r.status === 503 ? '混み合っています。少し待ってからもう一度押してください。'
       : /API key/i.test(msg) ? 'API キーが無効です。' : 'うまくいきませんでした：' + msg);
@@ -653,11 +672,20 @@ function openSession(key, onReady) {
   ws.onclose = (e) => {
     s.closed = true; s.ready = false;
     const w = s.waiters; s.waiters = []; w.forEach((f) => f());
-    // 選んだ文字起こしモデルが見つからない（廃止など）ときは、おまかせに戻してつなぎ直す
-    if (e.code === 1008 && /not found|not supported/i.test(e.reason || '') && !liveFallback && models.live && models.live !== DEFAULT_MODELS.live) {
-      liveFallback = true;
-      setStatus(`選んだモデル（${models.live}）が使えないため、おまかせ（${DEFAULT_MODELS.live}）で続けます。設定で選び直してください。`, true);
-      if (s === active && (state === 'recording' || state === 'connecting')) active = openSession(getKey());
+    // 文字起こしのモデルが見つからない（廃止など）ときは、代わりのモデルを探してつなぎ直す
+    if (e.code === 1008 && /not found|not supported/i.test(e.reason || '')) {
+      const bad = modelFor('live');
+      liveTried.add(bad);
+      pickLiveAlternative().then((alt) => {
+        if (!alt) { stop(false); setStatus(`文字起こしのモデル（${bad}）が使えず、代わりも見つかりませんでした。`, true); return; }
+        liveOverride = alt;
+        setStatus(`モデル（${bad}）が使えないため、${alt} で続けます。`, true);
+        if (s === active && (state === 'recording' || state === 'connecting')) {
+          const pending = s.queue; s.queue = [];
+          active = openSession(getKey());
+          active.queue.unshift(...pending);   // 探している間の音声も、新しい接続で送る
+        }
+      });
       return;
     }
     if (e.code === 1007 || /API key/i.test(e.reason || '')) {
