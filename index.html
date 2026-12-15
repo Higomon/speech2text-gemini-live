@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Speech2Text Live</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="S2T Live">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+  :root { --fg:#1d1d1f; --sub:#6e6e73; --line:#d2d2d7; --bg:#ffffff; --card:#f5f5f7; --accent:#1a73e8; --rec:#e5484d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg:#f5f5f7; --sub:#a1a1a6; --line:#3a3a3c; --bg:#000000; --card:#1c1c1e; --accent:#4c8df6; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; }
+  body { display:flex; flex-direction:column; padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:12px 0 8px; }
+  h1 { font-size:20px; margin:0; font-weight:700; }
+  h1 .live { color:var(--rec); }
+  .iconbtn { background:none; border:0; color:var(--accent); font-size:16px; padding:8px; }
+  #status { font-size:14px; color:var(--sub); min-height:20px; margin-bottom:8px; }
+  #status.err { color:var(--rec); }
+  #text { flex:1; overflow-y:auto; background:var(--card); border-radius:14px; padding:14px;
+    font-size:19px; line-height:1.6; white-space:pre-wrap; word-break:break-word; -webkit-user-select:text; user-select:text; }
+  #text .interim { color:var(--sub); }
+  #text .placeholder { color:var(--sub); font-size:16px; }
+  .controls { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 0 20px; }
+  .side { flex:1; height:48px; border-radius:24px; border:1px solid var(--line); background:var(--bg);
+    color:var(--fg); font-size:16px; }
+  .side:disabled { opacity:.35; }
+  #mic { width:84px; height:84px; border-radius:50%; border:0; background:var(--accent); color:#fff;
+    font-size:15px; font-weight:700; flex:none; box-shadow:0 2px 10px rgba(0,0,0,.15); }
+  #mic.rec { background:var(--rec); animation:pulse 1.4s ease-in-out infinite; }
+  #mic:disabled { opacity:.5; animation:none; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 12px rgba(229,72,77,.18); } }
+  #timer { text-align:center; font-variant-numeric:tabular-nums; color:var(--sub); font-size:13px; height:16px; }
+  /* 設定画面 */
+  #setup { position:fixed; inset:0; background:var(--bg); padding: calc(env(safe-area-inset-top) + 20px) 20px 20px;
+    overflow-y:auto; display:none; }
+  #setup.show { display:block; }
+  #setup h2 { font-size:22px; margin:0 0 12px; }
+  #setup p, #setup li { font-size:15px; line-height:1.6; color:var(--fg); }
+  #setup .note { color:var(--sub); font-size:13px; }
+  #setup input[type=password], #setup input[type=text] { width:100%; font-size:16px; padding:12px; border-radius:10px;
+    border:1px solid var(--line); background:var(--card); color:var(--fg); }
+  #setup .row { display:flex; gap:8px; align-items:center; margin:8px 0; }
+  #setup label { font-size:15px; }
+  .primary { width:100%; height:50px; border-radius:12px; border:0; background:var(--accent); color:#fff; font-size:17px;
+    font-weight:600; margin-top:16px; }
+  .secondary { width:100%; height:44px; border-radius:12px; border:1px solid var(--line); background:none; color:var(--fg);
+    font-size:15px; margin-top:10px; }
+  #setupErr { color:var(--rec); font-size:14px; min-height:20px; }
+  fieldset { border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:18px 0 0; }
+  legend { font-size:14px; color:var(--sub); padding:0 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Speech2Text <span class="live">Live</span></h1>
+  <button class="iconbtn" id="openSetup" aria-label="設定">設定</button>
+</header>
+<div id="status"></div>
+<div id="text"><span class="placeholder">下のボタンを押して話してください。話している間、ここに文字が流れます。止めると文字が自動でコピーされます。</span></div>
+<div class="controls">
+  <button class="side" id="clear" disabled>クリア</button>
+  <button id="mic">話す</button>
+  <button class="side" id="copy" disabled>コピー</button>
+</div>
+<div id="timer"></div>
+
+<div id="setup">
+  <h2>設定</h2>
+  <p>Gemini の API キーを貼り付けてください。<br><span class="note">AIza で始まる文字列です。<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> で取得できます。</span></p>
+  <div class="row"><input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza..."></div>
+  <div class="row"><label><input type="checkbox" id="showKey"> キーを表示</label></div>
+  <div id="setupErr"></div>
+  <fieldset>
+    <legend>文字起こしの方式</legend>
+    <div class="row"><label><input type="radio" name="mode" value="SMART"> 整形あり（「えーと」などを除き、言い直しを整理）</label></div>
+    <div class="row"><label><input type="radio" name="mode" value="VERBATIM"> そのまま（話したとおり）</label></div>
+    <p class="note">整形ありは、文の途中で止めると、話していない続きを補ってしまうことがあります。言い終えてから止めてください。</p>
+  </fieldset>
+  <button class="primary" id="saveKey">保存</button>
+  <button class="secondary" id="closeSetup">閉じる</button>
+  <button class="secondary" id="deleteKey">この端末からキーを削除</button>
+  <p class="note">キーはこの端末の中だけに保存され、Google 以外には送られません。<br>
+  iPhone / iPad では、Safari の共有ボタン →「ホーム画面に追加」で追加し、<b>ホーム画面のアイコンから開いてから</b>キーを入れてください（Safari のタブとホーム画面のアプリは、保存場所が別です）。<br>
+  無料枠では、話した内容が Google のサービス改善に使われます。機密や個人情報は話さないでください。</p>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
