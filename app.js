@@ -3,10 +3,12 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '5';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '6';        // 更新するときは index.html の ?v= と一緒に上げる
 const KEY_STORE = 's2t_gemini_api_key';
 const MODE_STORE = 's2t_mode';
 const TEXT_STORE = 's2t_text';
+const DICT_STORE = 's2t_dict';
+const EXPORT_APP = 'speech2text-live';
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const MODEL = 'models/gemini-transcribe-live-1';
 const params = new URLSearchParams(location.search);
@@ -18,7 +20,8 @@ const $ = (id) => document.getElementById(id);
 const els = {
   text: $('text'), editor: $('editor'), status: $('status'), pad: $('pad'), hint: $('hint'), hintText: $('hintText'),
   micBtn: $('micBtn'), copy: $('copy'), clear: $('clear'), save: $('save'), timer: $('timer'),
-  setup: $('setup'), keyInput: $('keyInput'), showKey: $('showKey'), setupErr: $('setupErr'),
+  setup: $('setup'), keyInput: $('keyInput'), showKey: $('showKey'), setupErr: $('setupErr'), setupMsg: $('setupMsg'),
+  dictInput: $('dictInput'), dictCount: $('dictCount'), exportKey: $('exportKey'), importFile: $('importFile'),
 };
 
 let state = 'idle';           // idle | connecting | recording | finishing
@@ -36,6 +39,33 @@ let workletUrl = 'pcm-worklet.js?v=' + VERSION;
 fetch(workletUrl).then((r) => r.ok ? r.text() : Promise.reject())
   .then((code) => { workletUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' })); })
   .catch(() => {});
+
+// ---------- 専門用語の辞書 ----------
+// 1 行に 1 語。「正しい表記」だけでよい。直らない語だけ「正しい表記 = 誤り1, 誤り2」で置き換えも指定できる。
+function parseDict(raw) {
+  const vocab = [], rules = [], seen = new Set();
+  (raw || '').split(/\r?\n/).forEach((line) => {
+    const l = line.trim();
+    if (!l || l.startsWith('#')) return;
+    const i = l.indexOf('=');
+    const word = (i >= 0 ? l.slice(0, i) : l).trim();
+    if (!word) return;
+    if (!seen.has(word)) { seen.add(word); vocab.push(word); }
+    if (i >= 0) l.slice(i + 1).split(/[,、，]/).map((a) => a.trim()).filter((a) => a && a !== word).forEach((a) => rules.push([a, word]));
+  });
+  rules.sort((a, b) => b[0].length - a[0].length);   // 長い誤りから置き換える
+  return { vocab: vocab.slice(0, 1000), rules, total: vocab.length };
+}
+let dict = parseDict(localStorage.getItem(DICT_STORE) || '');
+function applyDict(text) {
+  let t = text || '';
+  for (const [wrong, right] of dict.rules) t = t.split(wrong).join(right);
+  return t;
+}
+function showDictCount() {
+  const d = parseDict(els.dictInput.value);
+  els.dictCount.textContent = d.total ? `${d.total} 語` + (d.rules.length ? `（置き換え ${d.rules.length} 件）` : '') + (d.total > 1000 ? '：1,000 語を超えた分は使われません' : '') : '';
+}
 
 // ---------- 文章 ----------
 function tidy(s) {
@@ -120,6 +150,9 @@ function getKey() { return localStorage.getItem(KEY_STORE) || ''; }
 function openSetup(err) {
   els.keyInput.value = getKey();
   els.setupErr.textContent = err || '';
+  els.setupMsg.textContent = '';
+  els.dictInput.value = localStorage.getItem(DICT_STORE) || '';
+  showDictCount();
   document.querySelectorAll('input[name=mode]').forEach((r) => { r.checked = r.value === mode; });
   els.setup.classList.add('show');
 }
@@ -127,10 +160,13 @@ function closeSetup() { els.setup.classList.remove('show'); }
 $('openSetup').onclick = () => openSetup();
 $('closeSetup').onclick = () => { closeSetup(); render(); };
 els.showKey.onchange = () => { els.keyInput.type = els.showKey.checked ? 'text' : 'password'; };
+els.dictInput.addEventListener('input', showDictCount);
 $('saveKey').onclick = () => {
   const k = els.keyInput.value.replace(/\s+/g, '');
-  if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(k)) { els.setupErr.textContent = 'キーの形式が正しくありません（AIza で始まる文字列を貼り付けてください）。'; return; }
-  localStorage.setItem(KEY_STORE, k);
+  if (k && !/^AIza[0-9A-Za-z_-]{20,}$/.test(k)) { els.setupErr.textContent = 'キーの形式が正しくありません（AIza で始まる文字列を貼り付けてください）。'; return; }
+  if (k) localStorage.setItem(KEY_STORE, k); else localStorage.removeItem(KEY_STORE);
+  localStorage.setItem(DICT_STORE, els.dictInput.value);
+  dict = parseDict(els.dictInput.value);
   const sel = document.querySelector('input[name=mode]:checked');
   if (sel) { mode = sel.value; localStorage.setItem(MODE_STORE, mode); }
   closeSetup();
@@ -142,6 +178,44 @@ $('deleteKey').onclick = () => {
   els.keyInput.value = '';
   els.setupErr.textContent = 'この端末からキーを削除しました。';
   render();
+};
+
+// ---------- 設定の書き出し・読み込み ----------
+function stamp() { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; }
+// 共有シート（iPhone は「"ファイル"に保存」で保存先を選べる）、使えなければダウンロード
+async function shareFile(file) {
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: file.name }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+$('exportBtn').onclick = () => {
+  const sel = document.querySelector('input[name=mode]:checked');
+  const data = { app: EXPORT_APP, format: 1, exportedAt: new Date().toISOString(),
+    mode: sel ? sel.value : mode, dictionary: els.dictInput.value };
+  if (els.exportKey.checked) {
+    const k = els.keyInput.value.replace(/\s+/g, '') || getKey();
+    if (k) data.apiKey = k;
+  }
+  const name = `speech2text-live-設定_${stamp()}.json`;
+  shareFile(new File([JSON.stringify(data, null, 2)], name, { type: 'application/json' }));
+};
+$('importBtn').onclick = () => { els.importFile.value = ''; els.importFile.click(); };
+els.importFile.onchange = async () => {
+  const f = els.importFile.files && els.importFile.files[0];
+  if (!f) return;
+  els.setupErr.textContent = ''; els.setupMsg.textContent = '';
+  let data;
+  try { data = JSON.parse(await f.text()); } catch (e) { els.setupErr.textContent = '読み込めませんでした（設定ファイルではないようです）。'; return; }
+  if (!data || data.app !== EXPORT_APP) { els.setupErr.textContent = 'このアプリの設定ファイルではありません。'; return; }
+  if (typeof data.dictionary === 'string') { els.dictInput.value = data.dictionary; showDictCount(); }
+  if (data.mode === 'SMART' || data.mode === 'VERBATIM') document.querySelectorAll('input[name=mode]').forEach((r) => { r.checked = r.value === data.mode; });
+  if (typeof data.apiKey === 'string' && data.apiKey) els.keyInput.value = data.apiKey;
+  const n = parseDict(els.dictInput.value).total;
+  els.setupMsg.textContent = `読み込みました（辞書 ${n} 語` + (data.apiKey ? '・API キーあり' : '') + '）。「保存して閉じる」を押すと反映されます。';
 };
 
 // ---------- コピー・保存・クリア ----------
@@ -170,19 +244,7 @@ els.clear.onclick = () => {
 els.save.onclick = async () => {
   const text = els.editor.value;
   if (!text) return;
-  const d = new Date(), p = (n) => String(n).padStart(2, '0');
-  const name = `文字起こし_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.txt`;
-  const file = new File([text], name, { type: 'text/plain' });
-  try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: name });   // iPhone は共有シートから「"ファイル"に保存」できる
-      return;
-    }
-  } catch (e) { if (e && e.name === 'AbortError') return; }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(file); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  shareFile(new File([text], `文字起こし_${stamp()}.txt`, { type: 'text/plain' }));
 };
 els.editor.addEventListener('input', () => { autosave(); render(); });
 
@@ -255,7 +317,7 @@ function openSession(key, onReady) {
     ws.send(JSON.stringify({ setup: {
       model: MODEL,
       generationConfig: { responseModalities: ['TEXT'] },
-      inputAudioTranscription: { languageCodes: ['ja-JP'], mode },
+      inputAudioTranscription: Object.assign({ languageCodes: ['ja-JP'], mode }, dict.vocab.length ? { customVocabulary: dict.vocab } : {}),
     } }));
   };
   ws.onmessage = async (ev) => {
@@ -271,9 +333,9 @@ function openSession(key, onReady) {
     }
     const sc = m.serverContent;
     if (!sc) return;
-    if (sc.interimInputTranscription) { s.interim = sc.interimInputTranscription.text || ''; s.pending = true; render(); }
+    if (sc.interimInputTranscription) { s.interim = applyDict(sc.interimInputTranscription.text || ''); s.pending = true; render(); }
     if (sc.inputTranscription) {
-      const t = tidy(sc.inputTranscription.text || '').trim();
+      const t = applyDict(tidy(sc.inputTranscription.text || '')).trim();
       // 整形ありは「その接続でのそれまでの全文」、そのままは「新しい部分」だけが届く
       s.text = mode === 'SMART' ? t : join(s.text, t);
       s.interim = ''; s.pending = false;

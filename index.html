@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T Live">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=5">
+<link rel="manifest" href="manifest.webmanifest?v=6">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
@@ -79,6 +79,9 @@
   .secondary { width:100%; height:44px; border-radius:12px; border:1px solid var(--line); background:none; color:var(--fg);
     font-size:15px; margin-top:10px; }
   #setupErr { color:var(--rec); font-size:14px; min-height:20px; }
+  #setupMsg { color:var(--accent); font-size:14px; }
+  #dictInput { width:100%; font:inherit; font-size:16px; line-height:1.5; padding:10px 12px; border-radius:10px;
+    border:1px solid var(--line); background:var(--card); color:var(--fg); resize:vertical; }
   fieldset { border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:18px 0 0; }
   legend { font-size:14px; color:var(--sub); padding:0 6px; }
 </style>
@@ -105,6 +108,7 @@
 
 <div id="setup">
   <h2>設定</h2>
+  <div id="setupMsg"></div>
   <p>Gemini の API キーを貼り付けてください。<br><span class="note">AIza で始まる文字列です。<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> で取得できます。</span></p>
   <div class="row"><input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza..."></div>
   <div class="row"><label><input type="checkbox" id="showKey"> キーを表示</label></div>
@@ -115,13 +119,28 @@
     <div class="row"><label><input type="radio" name="mode" value="SMART"> 整形あり（「えーと」などを除き、言い直しを整理）</label></div>
     <p class="note">整形ありは、話していない言葉を補ったり、文の順番を入れ替えたりすることがあります。送る前に必ず読み返してください。</p>
   </fieldset>
-  <button class="primary" id="saveKey">保存</button>
+  <fieldset>
+    <legend>専門用語の辞書</legend>
+    <p class="note">1 行に 1 語、<b>正しい表記だけ</b>を書けば OK です（最大 1,000 語）。英語の読みの登録は不要です（例：Qwen と書けば「くうぇん」が Qwen になります）。<br>
+    それでも直らない語だけ、「正しい表記 = 出てしまう誤り」と書くと、文字起こしの後で置き換えます（誤りが複数なら , で区切る）。</p>
+    <textarea id="dictInput" rows="7" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Qwen&#10;Gemini&#10;Speech2Text&#10;株式会社サンプル&#10;Qwen = クウェン, くうぇん"></textarea>
+    <p class="note" id="dictCount"></p>
+  </fieldset>
+  <fieldset>
+    <legend>設定の書き出し・読み込み</legend>
+    <p class="note">辞書と方式（とキー）をファイルにして、別の端末や人に渡せます。書き出すと共有シートが開くので、「"ファイル"に保存」で保存先を選んでください。</p>
+    <div class="row"><label><input type="checkbox" id="exportKey"> API キーも含める（自分の端末どうしで移すときだけ）</label></div>
+    <button class="secondary" id="exportBtn">設定を書き出す</button>
+    <button class="secondary" id="importBtn">設定を読み込む</button>
+    <input type="file" id="importFile" accept=".json,application/json,text/plain" style="display:none">
+  </fieldset>
+  <button class="primary" id="saveKey">保存して閉じる</button>
   <button class="secondary" id="closeSetup">閉じる</button>
   <button class="secondary" id="deleteKey">この端末からキーを削除</button>
   <p class="note">キーはこの端末の中だけに保存され、Google 以外には送られません。<br>
   iPhone / iPad では、Safari の共有ボタン →「ホーム画面に追加」で追加し、<b>ホーム画面のアイコンから開いてから</b>キーを入れてください（Safari のタブとホーム画面のアプリは、保存場所が別です）。<br>
   無料枠では、話した内容が Google のサービス改善に使われます。機密や個人情報は話さないでください。</p>
 </div>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
