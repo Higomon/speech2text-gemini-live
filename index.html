@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T Live">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=12">
+<link rel="manifest" href="manifest.webmanifest?v=13">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
@@ -164,7 +164,8 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
   </fieldset>
   <fieldset>
     <legend>モデル</legend>
-    <p class="note">ふつうは「おまかせ」のままで大丈夫です。一覧はこのキーで使えるモデルを Google から取得しています。選ぶと、無料枠で使えるかをその場で確かめます。</p>
+    <p class="note">ふつうは「おまかせ」のままで大丈夫です。一覧はこのキーで使えるモデルを Google から取得しています。このキーで使えないモデル（有料枠のみなど）は灰色になり、選べません。</p>
+    <div class="mstat" id="mProbe"></div>
     <label class="mlabel" for="mLive">文字起こし</label>
     <select id="mLive" class="msel" data-slot="live"></select><div class="mstat" id="mLiveStat"></div>
     <label class="mlabel" for="mFast">整える・話題別・要点（速さ重視）</label>
@@ -194,6 +195,6 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
   iPhone / iPad では、Safari の共有ボタン →「ホーム画面に追加」で追加し、<b>ホーム画面のアイコンから開いてから</b>キーを入れてください（Safari のタブとホーム画面のアプリは、保存場所が別です）。<br>
   無料枠では、話した内容が Google のサービス改善に使われます。機密や個人情報は話さないでください。</p>
 </div>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
