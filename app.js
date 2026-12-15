@@ -3,7 +3,7 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '24';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '26';        // 更新するときは index.html の ?v= と一緒に上げる
 // 試用版で変更した設定を優先し、未設定の項目は旧版から引き継ぐ。
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
@@ -43,6 +43,9 @@ async function pickLiveAlternative() {
 const CLEAN_CHUNK = 3000;                       // 長い文章は約 3,000 字ずつ整える
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const params = new URLSearchParams(location.search);
+// 比較用リンクでのみ補正を外す。通常の設定には保存しない。
+const rawMic = params.get('mic') === 'raw';
+let rawLast = 0, rawPeak = 0;
 const ROTATE_SEC = Math.max(15, Number(params.get('rot')) || 540); // 接続を切り替える間隔（テスト用に ?rot= で短くできる）
 const FINAL_WAIT_MS = 3000;   // 停止・切り替えの後に確定文を待つ上限
 const MAX_RETRY = 3;          // 予期しない切断からの再接続の上限（30 秒以内）
@@ -145,6 +148,10 @@ function meter(buf) {
   const samples = new Int16Array(buf);
   let power = 0;
   for (const x of samples) power += (x / 32768) ** 2;
+  if (rawMic) {
+    rawLast = Date.now();
+    rawPeak = Math.max(rawPeak, power / samples.length);
+  }
   levels.shift();
   levels.push(Math.min(1, Math.sqrt(Math.sqrt(power / samples.length)) * 2.3));
   bars.forEach((bar, i) => { bar.style.height = (4 + levels[i] * 36) + 'px'; });
@@ -268,7 +275,7 @@ function render() {
   $('reviewCount').textContent = $('count').textContent;
   $('meter').hidden = state !== 'recording';
   const [phase, label] = labels[state] || ['文字起こし', noKey ? 'API キーを設定' : hasText ? 'タップで録音再開' : 'タップで録音開始'];
-  const title = phase;
+  const title = rawMic ? phase + '・マイクテスト' : phase;
   if ($('phase').textContent !== title) $('phase').textContent = title;
   if ($('micLabel').textContent !== label) $('micLabel').textContent = label;
   els.tidyBtn.disabled = busy || tidying || !els.editor.value.trim();
@@ -1051,14 +1058,14 @@ async function start() {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const resumeP = ctx.resume();
     resumeP.catch(() => {});
-    const incoming = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const incoming = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: !rawMic, noiseSuppression: !rawMic, autoGainControl: !rawMic } });
     if (id !== attempt) { incoming.getTracks().forEach(t => t.stop()); return; }
     stream = incoming;
     await resumeP;
     if (id !== attempt) return;
     await ctx.audioWorklet.addModule(workletUrl);
     if (id !== attempt) return;
-    node = new AudioWorkletNode(ctx, 'pcm-worklet');
+    node = new AudioWorkletNode(ctx, 'pcm-worklet', { processorOptions: { rawMic } });
     node.port.onmessage = (e) => { if (state === 'recording' || state === 'connecting') sendAudio(e.data); };
     ctx.createMediaStreamSource(stream).connect(node);
   } catch (e) {
@@ -1233,8 +1240,15 @@ function cleanupAudio() {
 // ---------- タイマー・画面の消灯防止 ----------
 function startTimer() {
   t0 = Date.now();
+  rawLast = t0;
+  rawPeak = 0;
   const tick = () => {
     keepAwake();
+    if (rawMic) {
+      $('inputLevel').textContent = Date.now() - rawLast > 1200 ? '入力停止'
+        : rawPeak ? Math.round(10 * Math.log10(rawPeak)) + ' dBFS' : '無音';
+      rawPeak = 0;
+    }
     const sec = Math.floor((Date.now() - t0) / 1000);
     const h = Math.floor(sec / 3600), mm = Math.floor(sec / 60) % 60, ss = sec % 60;
     els.timer.textContent = (h ? h + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0');
@@ -1243,7 +1257,7 @@ function startTimer() {
   tick();
   timerId = setInterval(tick, 500);
 }
-function stopTimer() { clearInterval(timerId); timerId = null; els.timer.textContent = ''; rotating = false; }
+function stopTimer() { $('inputLevel').textContent = ''; clearInterval(timerId); timerId = null; els.timer.textContent = ''; rotating = false; }
 // OSによる解除と取得失敗を録音タイマーで再確認。停止後に届いたロックはすぐ返す。
 let wakePending = false, wakeRetryAt = 0;
 const wakeWarning = $('wakeWarning');

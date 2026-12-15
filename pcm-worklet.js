@@ -1,7 +1,8 @@
 // マイク音声（端末のサンプルレート）を 16 kHz・16bit PCM に変換し、約 100 ms ごとに送る
 class PcmWorklet extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
+    this.rawMic = options?.processorOptions?.rawMic;
     this.acc = 0;   // 平均を取るための合計
     this.n = 0;     // 合計に入れたサンプル数
     this.pos = 0;   // 整数で位相を累積し44.1kHzでも丸め誤差を防ぐ
@@ -15,6 +16,11 @@ class PcmWorklet extends AudioWorkletProcessor {
   // 既存の100ms単位で補正。通常音量は等倍、弱い入力も最大4倍まで。
   sendBlock() {
     const x = this.block;
+    if (this.rawMic) {
+      const pcm = Int16Array.from(x, s => s < 0 ? s * 0x8000 : s * 0x7fff);
+      this.port.postMessage(pcm.buffer, [pcm.buffer]);
+      return;
+    }
     let power = 0, peak = 0;
     for (let i = 0; i < x.length; i++) {
       power += x[i] * x[i];
