@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T Live">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=6">
+<link rel="manifest" href="manifest.webmanifest?v=7">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
@@ -50,7 +50,10 @@
   @keyframes pulse { 50% { transform:scale(1.06); } }
   #timer { font-variant-numeric:tabular-nums; }
   .controls { display:flex; flex-direction:column; gap:10px; padding:12px 0 16px; }
-  .row3 { display:flex; gap:10px; }
+  .row3, .row2 { display:flex; gap:10px; }
+  .row2 { display:none; }
+  body.editing .row2 { display:flex; }
+  #tidyBtn { border-color:var(--accent); color:var(--accent); font-weight:600; }
   #editor { display:none; flex:1; width:100%; border:0; padding:0; margin:0; background:transparent; color:var(--fg); resize:none; outline:none;
     font:inherit; font-size:19px; line-height:1.6; -webkit-user-select:text; user-select:text; }
   .pad.editing { cursor:auto; -webkit-user-select:text; user-select:text; }
@@ -99,6 +102,10 @@
 </div>
 <div class="controls">
   <button id="micBtn" aria-label="続けて話す"><svg  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/></svg><span>続けて話す</span></button>
+  <div class="row2">
+    <button class="side" id="tidyBtn">✨ 整える</button>
+    <button class="side" id="undoBtn" disabled>元に戻す</button>
+  </div>
   <div class="row3">
     <button class="side" id="clear" disabled>クリア</button>
     <button class="side" id="copy" disabled>コピー</button>
@@ -141,6 +148,6 @@
   iPhone / iPad では、Safari の共有ボタン →「ホーム画面に追加」で追加し、<b>ホーム画面のアイコンから開いてから</b>キーを入れてください（Safari のタブとホーム画面のアプリは、保存場所が別です）。<br>
   無料枠では、話した内容が Google のサービス改善に使われます。機密や個人情報は話さないでください。</p>
 </div>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

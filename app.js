@@ -3,12 +3,15 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '6';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '7';        // 更新するときは index.html の ?v= と一緒に上げる
 const KEY_STORE = 's2t_gemini_api_key';
 const MODE_STORE = 's2t_mode';
 const TEXT_STORE = 's2t_text';
 const DICT_STORE = 's2t_dict';
 const EXPORT_APP = 'speech2text-live';
+const UNDO_STORE = 's2t_undo';
+const CLEAN_MODEL = 'gemini-3.5-flash-lite';   // 「整える」に使う文章モデル（速くて内容を変えにくい）
+const CLEAN_CHUNK = 3000;                       // 長い文章は約 3,000 字ずつ整える
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const MODEL = 'models/gemini-transcribe-live-1';
 const params = new URLSearchParams(location.search);
@@ -20,6 +23,7 @@ const $ = (id) => document.getElementById(id);
 const els = {
   text: $('text'), editor: $('editor'), status: $('status'), pad: $('pad'), hint: $('hint'), hintText: $('hintText'),
   micBtn: $('micBtn'), copy: $('copy'), clear: $('clear'), save: $('save'), timer: $('timer'),
+  tidyBtn: $('tidyBtn'), undoBtn: $('undoBtn'),
   setup: $('setup'), keyInput: $('keyInput'), showKey: $('showKey'), setupErr: $('setupErr'), setupMsg: $('setupMsg'),
   dictInput: $('dictInput'), dictCount: $('dictCount'), exportKey: $('exportKey'), importFile: $('importFile'),
 };
@@ -33,6 +37,7 @@ let mode = 'VERBATIM';
 let t0 = 0, timerId = null, sessionStart = 0, rotating = false;
 let retries = [];
 let changedAt = 0;            // 状態が変わった時刻（続けてのタップを無視するため）
+let tidying = false;          // 「整える」の処理中か
 
 // 音声処理の部品はページを開いた時点で読み込んでおき、押した直後から音を拾えるようにする
 let workletUrl = 'pcm-worklet.js?v=' + VERSION;
@@ -134,6 +139,9 @@ function render() {
   els.copy.disabled = busy || !hasText;
   els.clear.disabled = busy || !hasText;
   els.save.disabled = busy || !hasText;
+  els.tidyBtn.disabled = busy || tidying || !hasText;
+  els.undoBtn.disabled = busy || tidying || !localStorage.getItem(UNDO_STORE);
+  els.micBtn.disabled = tidying;
 }
 function setStatus(msg, isErr) { els.status.textContent = msg || ''; els.status.className = isErr ? 'err' : ''; }
 function setState(s) {
@@ -224,22 +232,26 @@ async function copyNow(text) {
   catch (e) { setStatus('コピーできませんでした。文字を長押しして選択し、コピーしてください。', true); return false; }
 }
 // タップの処理の中で同期的に呼ぶ（iOS は、後で届く文章を Promise で渡す形なら許可する）
-function copyWhenReady(textPromise) {
+// 戻り値はコピーできたかどうか（true / false）。quiet のときは表示を変えない
+function copyWhenReady(textPromise, quiet) {
+  let p;
   if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
     try {
       const item = new ClipboardItem({ 'text/plain': textPromise.then((t) => new Blob([t], { type: 'text/plain' })) });
-      navigator.clipboard.write([item]).then(
-        () => setStatus(els.editor.value ? 'コピーしました。文字は編集もできます。' : ''),
-        () => setStatus('自動コピーできませんでした。「コピー」を押してください。', true));
-      return;
-    } catch (e) { /* 下の方法へ */ }
+      p = navigator.clipboard.write([item]).then(() => true, () => false);
+    } catch (e) { p = null; }
   }
-  textPromise.then((t) => { if (t) copyNow(t); });
+  if (!p) p = textPromise.then((t) => t ? navigator.clipboard.writeText(t).then(() => true, () => false) : false, () => false);
+  if (!quiet) p.then((ok) => {
+    if (ok) setStatus(els.editor.value ? 'コピーしました。文字は編集もできます。' : '');
+    else setStatus('自動コピーできませんでした。「コピー」を押してください。', true);
+  });
+  return p;
 }
 els.copy.onclick = () => { if (els.editor.value) copyNow(els.editor.value); };
 els.clear.onclick = () => {
   if (els.editor.value.length > 200 && !confirm('文字をすべて消しますか？')) return;
-  els.editor.value = ''; saveNow(); setStatus(''); render();
+  els.editor.value = ''; localStorage.removeItem(UNDO_STORE); saveNow(); setStatus(''); render();
 };
 els.save.onclick = async () => {
   const text = els.editor.value;
@@ -247,6 +259,108 @@ els.save.onclick = async () => {
   shareFile(new File([text], `文字起こし_${stamp()}.txt`, { type: 'text/plain' }));
 };
 els.editor.addEventListener('input', () => { autosave(); render(); });
+
+// ---------- 整える（文章モデルで、つなぎ言葉・言い直し・句読点を整える） ----------
+const CLEAN_PROMPT = `あなたは音声入力の文字起こしを整える編集者です。次のルールで、渡された文章を整えてください。
+- 「えーと」「あの」「まあ」などのつなぎ言葉を除く
+- 言い直しは、言い直した後の内容だけを残す（例：「火曜日、いや水曜日」→「水曜日」）
+- 句読点を整え、日本語と英数字の間の余計な空白を除く
+- 意味・内容・語調は変えない。話していない内容を足さない。要約しない。順番を変えない
+- 専門用語の表記は辞書のとおりにする
+- 改行（段落）はそのまま残す
+- 整えた文章だけを出力する（前置きや説明は書かない）`;
+
+// 段落（改行）単位でまとめて約 CLEAN_CHUNK 字ずつに分ける。長すぎる段落は「。」で分ける。
+// 戻り値は { text, sep } の配列で、整えた text の後ろに sep（改行か空）をつなげれば元の形に戻る。
+function splitForClean(text) {
+  const units = [];
+  text.split('\n').forEach((para) => {
+    if (para.length <= CLEAN_CHUNK) { units.push({ text: para, sep: '\n' }); return; }
+    const sents = para.match(/[^。！？!?]+[。！？!?]*/g) || [para];
+    let cur = '';
+    sents.forEach((x) => { if (cur && (cur + x).length > CLEAN_CHUNK) { units.push({ text: cur, sep: '' }); cur = ''; } cur += x; });
+    units.push({ text: cur, sep: '\n' });
+  });
+  const chunks = [];
+  for (const u of units) {
+    const last = chunks[chunks.length - 1];
+    if (last && last.sep === '\n' && (last.text + '\n' + u.text).length <= CLEAN_CHUNK) { last.text += '\n' + u.text; last.sep = u.sep; }
+    else chunks.push({ text: u.text, sep: u.sep });
+  }
+  return chunks;
+}
+
+async function cleanChunk(text) {
+  if (!text.trim()) return { text, kept: false };
+  const sys = CLEAN_PROMPT + (dict.vocab.length ? '\n\n辞書：' + dict.vocab.join('、') : '');
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${CLEAN_MODEL}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': getKey(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] },
+      contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { temperature: 0.2 } }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const msg = (j.error && j.error.message) || ('HTTP ' + r.status);
+    const e = new Error(r.status === 429 ? '無料枠の上限に達しました。しばらく待ってからもう一度押してください。'
+      : /API key/i.test(msg) ? 'API キーが無効です。' : '整えられませんでした：' + msg);
+    throw e;
+  }
+  const out = applyDict(((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [])
+    .map((p) => p.text || '').join('')).trim();
+  // 長さが極端に変わったときは、内容を落とした（または足した）おそれがあるので元のまま残す
+  const ratio = out.length / Math.max(1, text.trim().length);
+  if (!out || ratio < 0.5 || ratio > 1.5) return { text, kept: true };
+  return { text: out, kept: false };
+}
+
+function tidyText(original) {
+  const chunks = splitForClean(original);
+  const results = new Array(chunks.length);
+  let done = 0, kept = 0, next = 0;
+  setStatus(`整えています… 0/${chunks.length}`);
+  const worker = async () => {
+    while (next < chunks.length) {
+      const i = next++;
+      const r = await cleanChunk(chunks[i].text);
+      results[i] = r.text; if (r.kept) kept++;
+      done++; setStatus(`整えています… ${done}/${chunks.length}`);
+    }
+  };
+  return Promise.all([worker(), worker()]).then(() => ({
+    text: chunks.map((c, i) => results[i] + c.sep).join('').replace(/\n+$/, ''),
+    kept,
+  }));
+}
+
+els.tidyBtn.onclick = () => {
+  const original = els.editor.value;
+  if (!original.trim() || tidying || state !== 'idle') return;
+  if (!getKey()) { openSetup(); return; }
+  tidying = true; render();
+  const job = tidyText(original);
+  // 整えた文章をクリップボードへ（タップの処理の中で渡す必要がある）
+  const copied = copyWhenReady(job.then((r) => r.text), true);
+  job.then(async (r) => {
+    localStorage.setItem(UNDO_STORE, original);
+    els.editor.value = r.text;
+    saveNow();
+    tidying = false; render();
+    const ok = await copied;
+    setStatus('整えました' + (ok ? '（コピー済み）' : '。「コピー」でコピーできます') + '。'
+      + (r.kept ? `${r.kept} か所は内容が変わりすぎたため元のままです。` : '') + '「元に戻す」で戻せます。', !!r.kept);
+  }).catch((e) => {
+    tidying = false; render();
+    setStatus(e.message || '整えられませんでした。', true);
+  });
+};
+els.undoBtn.onclick = () => {
+  const prev = localStorage.getItem(UNDO_STORE);
+  if (prev == null) return;
+  els.editor.value = prev;
+  localStorage.removeItem(UNDO_STORE);
+  saveNow(); setStatus('整える前に戻しました。'); render();
+};
 
 // ---------- 録音の開始・停止 ----------
 els.pad.onclick = () => {
@@ -261,6 +375,7 @@ async function start() {
   if (!key) { openSetup(); return; }
   els.editor.blur();
   base = els.editor.value;
+  localStorage.removeItem(UNDO_STORE);
   sessions = []; active = null; retries = [];
   setStatus('');
   setState('connecting');
