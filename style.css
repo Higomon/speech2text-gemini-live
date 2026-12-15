@@ -207,3 +207,18 @@ body.keyboard { padding-bottom:4px; }
   #setup #overview h3:not(:first-child) { margin-block:8px 4px; }
   #setup #overview h3 { margin-bottom:4px; }
 }
+
+/* コピーの成否をボタンの中で示し、本文の位置は動かさない。 */
+#copyAnnouncement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#copy .copyLabel { display:flex; align-items:center; gap:inherit; }
+#copy .check { display:none; position:absolute; width:32px; height:32px; color:var(--bg); stroke-width:2.8; }
+#actions #copy.copied { background:var(--success); border-color:var(--success); }
+#copy.copied .copyLabel { visibility:hidden; }
+#copy.copied .check { display:block; }
+@media (prefers-reduced-motion:no-preference) {
+  #copy:active { transform:scale(.95); }
+  #copy.copied { animation:copyPop .32s ease-out; }
+  #copy.copied .check path { stroke-dasharray:1; animation:copyDraw .22s ease-out; }
+  @keyframes copyPop { 0% { transform:scale(.95); } 55% { transform:scale(1.035); } 100% { transform:scale(1); } }
+  @keyframes copyDraw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+}

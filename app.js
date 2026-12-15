@@ -255,6 +255,7 @@ function render() {
   els.micBtn.classList.toggle('empty', !busy && !hasText);
   els.micBtn.classList.toggle('needsKey', noKey);
   $('actions').hidden = busy || editing || !hasText;
+  if ($('actions').hidden || tidying) resetCopyFeedback();
   $('moreBtn').disabled = tidying;
   $('openSetup').hidden = busy || editing || tidying;
   $('count').textContent = length ? length.toLocaleString('ja-JP') + ' 字' : '';
@@ -628,8 +629,20 @@ els.importFile.onchange = async () => {
 };
 
 // ---------- コピー・保存・クリア ----------
-function flashCopied(ok, n) {
-  setStatus(ok ? '✓ コピー済み（' + n + ' 字）' : 'コピーできませんでした。本文を選択してコピーしてください。', !ok);
+let copyTimer;
+function resetCopyFeedback() {
+  clearTimeout(copyTimer);
+  els.copy.classList.remove('copied');
+  $('copyAnnouncement').textContent = '';
+}
+function flashCopied() {
+  resetCopyFeedback();
+  if (/^(自動)?コピーできません/.test(els.status.textContent)) setStatus('');
+  // 連続タップでも毎回チェックを描き直す。
+  void els.copy.offsetWidth;
+  els.copy.classList.add('copied');
+  $('copyAnnouncement').textContent = 'コピーしました';
+  copyTimer = setTimeout(resetCopyFeedback, 1250);
 }
 // 古い方法（画面に出さない入力欄を選択してコピー）。navigator.clipboard が使えないときの予備
 function execCopy(text) {
@@ -648,7 +661,13 @@ function execCopy(text) {
 async function copyNow(text) {
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = execCopy(text); }
-  flashCopied(ok, text.length);
+  if (state === 'idle' && text === els.editor.value) {
+    if (ok) flashCopied();
+    else {
+      resetCopyFeedback();
+      setStatus('コピーできませんでした。本文を選択してコピーしてください。', true);
+    }
+  }
   return ok;
 }
 // タップの処理の中で同期的に呼ぶ（iOS は、後で届く文章を Promise で渡す形なら許可する）
@@ -664,7 +683,7 @@ function copyWhenReady(textPromise, quiet) {
   if (!p) p = textPromise.then((t) => t && navigator.clipboard?.writeText ? navigator.clipboard.writeText(t).then(() => true, () => false) : false, () => false);
   if (!quiet) Promise.all([p, textPromise.catch(() => '')]).then(([ok, t]) => {
     if (state !== 'idle' || t !== els.editor.value) return;
-    if (ok) flashCopied(true, (t || '').length);
+    if (ok && t) flashCopied();
     else setStatus('自動コピーできませんでした。「コピー」を押してください。', true);
   });
   return p;
@@ -929,7 +948,8 @@ function runStyle(st) {
     tidying = false; render();
     const ok = await copied;
     if (state !== 'idle' || els.editor.value !== r.text) return;
-    setStatus(`「${name}」にしました` + (ok ? '（コピー済み）' : '。「コピー」でコピーできます') + '。'
+    if (ok) flashCopied();
+    setStatus(`「${name}」にしました。` + (ok ? '' : '自動コピーできませんでした。「コピー」を押してください。')
       + (r.kept ? `${r.kept} か所は内容が変わりすぎたため元のままです。` : '') + (undoText === null ? '' : '「元に戻す」で戻せます。') + modelNote, !!r.kept || !!modelNote);
   }).catch((e) => {
     tidying = false; render();
