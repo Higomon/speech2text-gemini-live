@@ -83,9 +83,9 @@
   <div id="setupErr"></div>
   <fieldset>
     <legend>文字起こしの方式</legend>
+    <div class="row"><label><input type="radio" name="mode" value="VERBATIM"> そのまま（話したとおり・おすすめ）</label></div>
     <div class="row"><label><input type="radio" name="mode" value="SMART"> 整形あり（「えーと」などを除き、言い直しを整理）</label></div>
-    <div class="row"><label><input type="radio" name="mode" value="VERBATIM"> そのまま（話したとおり）</label></div>
-    <p class="note">整形ありは、文の途中で止めると、話していない続きを補ってしまうことがあります。言い終えてから止めてください。</p>
+    <p class="note">整形ありは、話していない言葉を補ったり、文の順番を入れ替えたりすることがあります。送る前に必ず読み返してください。</p>
   </fieldset>
   <button class="primary" id="saveKey">保存</button>
   <button class="secondary" id="closeSetup">閉じる</button>

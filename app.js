@@ -22,8 +22,14 @@ let committed = '';       // 確定した文章
 let interim = '';         // 話している途中の文字
 let pendingTurn = false;  // 確定待ちの発話があるか
 let finalWaiters = [];
-let mode = 'SMART';
+let mode = 'VERBATIM';
 let t0 = 0, timerId = null;
+
+// 音声処理の部品はページを開いた時点で読み込んでおき、押した直後から音を拾えるようにする
+let workletUrl = 'pcm-worklet.js';
+fetch('pcm-worklet.js').then((r) => r.ok ? r.text() : Promise.reject())
+  .then((code) => { workletUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' })); })
+  .catch(() => {});
 
 // ---------- 表示 ----------
 function tidy(s) {
@@ -37,7 +43,9 @@ function render() {
     if (state === 'idle') {
       els.text.innerHTML = '<span class="placeholder">下のボタンを押して話してください。話している間、ここに文字が流れます。止めると文字が自動でコピーされます。</span>';
     } else {
-      els.text.innerHTML = '<span class="placeholder">聞き取り中…</span>';
+      els.text.innerHTML = state === 'connecting'
+        ? '<span class="placeholder">準備中…「止める」が出たら話してください。</span>'
+        : '<span class="placeholder">聞き取り中…</span>';
     }
   } else {
     els.text.textContent = committed;
@@ -139,7 +147,7 @@ async function start() {
     const resumeP = ctx.resume();
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     await resumeP;
-    await ctx.audioWorklet.addModule('pcm-worklet.js');
+    await ctx.audioWorklet.addModule(workletUrl);
     node = new AudioWorkletNode(ctx, 'pcm-worklet');
     node.port.onmessage = (e) => { if (state === 'recording' || state === 'connecting') sendAudio(e.data); };
     ctx.createMediaStreamSource(stream).connect(node);
@@ -261,7 +269,7 @@ function releaseAwake() { try { if (wakeLock) wakeLock.release(); } catch (e) {}
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'recording') stop(false); });
 
 // ---------- 起動 ----------
-mode = localStorage.getItem(MODE_STORE) || 'SMART';
+mode = localStorage.getItem(MODE_STORE) || 'VERBATIM';
 setState('idle');
 if (!getKey()) openSetup();
 if (!navigator.mediaDevices || !window.AudioWorkletNode) setStatus('このブラウザでは使えません。iPhone / iPad の Safari で開いてください。', true);
