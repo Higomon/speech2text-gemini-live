@@ -99,6 +99,22 @@ input{border:1px solid var(--line);background:var(--bg);border-radius:12px;paddi
  #drawer[open]{animation:slide .2s ease-out}
  @keyframes slide{from{transform:translateX(-100%)}}
 }
+#sheet h2,.item,.who{overflow-wrap:anywhere}
+#sheet .item{border-bottom:1px solid var(--line);border-radius:0}
+#sheet .item:active{background:var(--soft)}
+#sheet .item>svg{color:var(--blue)}
+#sheet .item .end{color:var(--sub);width:16px}
+#sheet .quote{padding:12px 14px;background:var(--soft);border-radius:14px;color:var(--ink);font-size:15px}
+#sheet small{display:block;margin:10px 0;line-height:1.6}
+#sheet .primary{margin-top:14px}
+#sheet label{display:flex;align-items:center;gap:12px;min-height:56px;padding-block:9px;line-height:1.5;border-bottom:1px solid var(--line)}
+#sheet input[type=checkbox]{flex:none;width:22px;height:22px;margin:0;padding:0;accent-color:var(--blue)}
+#sheet .primary:disabled{opacity:.45}
+.a3{background:#ffe7ce;color:#813a05}.a4{background:#ffdee9;color:#972649}
+[hidden]{display:none!important}
+#undo{font-size:14px;min-height:44px;color:var(--blue);flex:none}
+.heading .between{gap:8px}
+@media(max-width:600px){#sheet{width:100%;max-width:none;margin:auto 0 0;padding:16px 20px max(24px,env(safe-area-inset-bottom));border-radius:24px 24px 0 0}}
 </style></head>
 <body><div id="app"></div>
 <dialog id="drawer" aria-label="メニュー"></dialog>
@@ -127,21 +143,45 @@ const example=[
 [0,'00:21','では、駅前のホールにしましょう。予約をお願いできますか？'],
 [1,'00:28','はい。今日中に予約して、費用も確認します。'],
 [2,'00:34','私が金曜日までに案内文を作ります。地図も載せておきますね。']];
-let expected=0, lines=example;
+// Each meeting owns its transcript, mock voice groups and undo stack, in memory only.
+function makeMeeting(title,rows,voices,decision,tasks,duration){
+ const turns=rows.map(([id,time,text])=>({id,time,text}));
+ const names=Array.from({length:Math.max(...turns.map(t=>t.id))+1},(_,i)=>'話者 '+String.fromCharCode(65+i));
+ return {title,turns,names,voices,decision,tasks,duration,history:[]}
+}
+function workshop(title,ids,voices){
+ return makeMeeting(title,example.map((r,i)=>[ids[i],r[1],r[2]]),voices,
+ '来月の体験会は、土曜日の午後に駅前のホールで開催。定員は30人。',
+ [[4,'が今日中に会場を予約し、費用を確認する。'],[5,'が金曜日までに地図付きの案内文を作成する。']],'00:42')
+}
+const voices=[0,1,2,0,1,2];
+const meetings=[
+ workshop('体験会の打ち合わせ',[0,1,2,3,4,2],voices.slice()),
+ makeMeeting('広報チームの定例会',[
+ [0,'00:00','今月のニュースレターはいつ配信しますか？'],
+ [1,'00:05','木曜の朝にしましょう。私が配信を予約します。'],
+ [0,'00:12','では、水曜までに私が原稿を確認します。']
+ ],[0,1,0],'ニュースレターは木曜の朝に配信する。',[[2,'が水曜までに原稿を確認する。'],[1,'が配信を予約する。']],'00:18')
+];
+let expected=0,current=null,recordingNo=0;
+const speakers=()=>[...new Set(current.turns.map(t=>t.id))].sort((a,b)=>a-b);
+const nameOf=id=>esc(current.names[id]);
+const avatar=id=>'<span class="avatar a'+id%5+'" aria-hidden="true">'+String.fromCharCode(65+id%26)+'</span>';
+
 const countLabel=()=>expected ? expected+'人' : '自動';
 function pickCount(){
  modal('話す人数','<p>発言する人だけを数えます。<br>迷ったら「自動」のままで大丈夫です。</p><div class="choices">'+
  [0,1,2,3,4,5,6,7,8].map(n=>button('count'+n,(n?n+'人':'自動')+((mode==='1人'?1:expected)===n?icon('check'):''),(mode==='1人'?1:expected)===n?'chosen':'')).join('')+'</div><small>人数は目安です。実際の発言に合わせて調整します。</small>');
 }
-let mode='複数人',names=['話者 A','話者 B','話者 C'],timer,tab=0,size=18,sample=false;
+let mode='複数人',timer,tab=0,size=18;
 const wave='<span class="wave" aria-hidden="true">'+[5,9,16,10,25,40,23,15,38,62,42,21,50,83,60,31,48,98,68,42,27,63,84,46,29,51,33,17,27,39,21,12,18,9,5].map((h,i)=>'<i style="height:'+h+'%;opacity:'+(1-Math.abs(i-17)/22)+';animation-delay:-'+i*.37+'s"></i>').join('')+'</span>';
 function header(){return '<header>'+button('menu',icon('menu'),'','メニュー')+brand+'<span class="demo">デモ</span></header>'}
 function home(){
- clearInterval(timer);
+ clearInterval(timer);current=null;
  const multi=mode==='複数人';
  const control=button('count',icon(multi?'people':'mic')+(multi?'複数人 · '+countLabel():'1人')+icon('right'),'mode');
  app.innerHTML=header()+'<div class="area grow">'+button('start',wave+'<strong>タップで録音開始</strong><small>'+(mode==='複数人'?'停止後に話者ごとに整理します':'話した内容を文字にします')+'</small><span class="hint">デモのためマイクは使いません</span>','card grow start')+control+'</div>'+
- button('sample','<span class="tile">'+icon('doc')+'</span><span><b>サンプル会議を見る</b><small>発言録と議事録を試せます</small></span>'+icon('right'),'sample');
+ button('sample','<span class="tile">'+icon('doc')+'</span><span><b>サンプル会議を見る</b><small>5人に分かれた発言を3人に整理</small></span>'+icon('right'),'sample');
 }
 let origin;
 drawer.addEventListener('touchstart',e=>{origin=e.touches[0]},{passive:true});
@@ -154,14 +194,14 @@ function menu(){
  drawer.innerHTML='<div class="between">'+brand+button('close',icon('close'),'','閉じる')+'</div><h3>話す人数</h3>'+
  ['1人','複数人'].map(m=>button(m,icon(m==='複数人'?'people':'mic')+m+(mode===m?'<span class="end">'+icon('check')+'</span>':''),'item '+(mode===m?'selected':''))).join('')+
  (mode==='複数人'?button('count','人数の指定<span class="end row">'+countLabel()+icon('right')+'</span>','item'):'')+
- '<h3>最近の会議</h3>'+button('sample',icon('doc')+'体験会の打ち合わせ','item')+'<div class="bottom">'+button('settings',icon('adjust')+'文字サイズ','item')+'</div>';
+ '<h3>最近の会議</h3>'+meetings.map((m,i)=>button('open'+i,icon('doc')+esc(m.title),'item'+(current===m?' selected':''))).reverse().join('')+'<div class="bottom">'+button('settings',icon('adjust')+'文字サイズ','item')+'</div>';
  drawer.showModal();
 }
 const solo='来月の体験会は駅前のホールで開催します。定員は30人です。金曜日までに地図を添えた案内文を作ります。';
 function start(){
- sample=false;
+ current=null;
  app.innerHTML='<header>'+brand+'<span class="demo">録音デモ</span></header><section class="card grow live"><div class="between status"><span class="row"><span class="dot"></span>'+mode+'・録音中</span><span id="clock"></span></div><div class="scroll" id="speech"></div>'+wave+'</section>'+button('stop',icon('stop')+'録音を停止','primary stop');
- const text=mode==='複数人'?lines.map(l=>l[2]).join('\n\n'):solo;
+ const text=mode==='複数人'?example.map(l=>l[2]).join('\n\n'):solo;
  const t=Date.now();
  function tick(){
  const elapsed=(Date.now()-t)/1000;
@@ -171,32 +211,81 @@ function start(){
  }
  tick();timer=setInterval(tick,100)
 }
-function result(isSample=false){
- clearInterval(timer);sample=isSample;tab=0;
- lines=!sample && expected===2 ? example.map(([i,t,s])=>[i===2?0:i,t,s]) : example;
- const meeting=sample||mode==='複数人';
- app.innerHTML=header()+'<div class="heading"><h2>'+(meeting?'体験会の打ち合わせ':'音声メモ')+'</h2><small>'+(meeting?'サンプル会議 · 発言者'+(lines===example?3:2)+'人 · 00:42':'サンプル音声')+'</small></div><section class="card grow result">'+(meeting?'<div class="tabs">'+button('transcript','発言録')+button('minutes','議事録')+'</div>':'')+'<div class="scroll" id="bodyText"></div></section><footer>'+button('home',icon('mic')+'新規録音')+button('copy',icon('copy')+'コピー')+button('more',icon('more'),'','その他の操作')+'</footer>';
+function result(meeting){
+ clearInterval(timer);current=meeting;tab=0;
+ app.innerHTML=header()+'<div class="heading"><div class="between"><h2>'+(meeting?esc(meeting.title):'音声メモ')+'</h2><button id="undo" data-go="undo" hidden>元に戻す</button></div><small id="details">サンプル音声</small></div><section class="card grow result">'+(meeting?'<div class="tabs">'+button('transcript','発言録')+button('minutes','議事録')+'</div>':'')+'<div class="scroll" id="bodyText"></div></section><footer>'+button('home',icon('mic')+'新規録音')+button('copy',icon('copy')+'コピー')+button('more',icon('more'),'','その他の操作')+'</footer>';
  if(meeting)showTab(0);else $('bodyText').textContent=solo
 }
 function showTab(idx){
  tab=idx;
+ $('details').textContent='サンプル会議 · 発言者'+speakers().length+'人 · '+current.duration;
+ $('undo').hidden=!current.history.length;
  document.querySelectorAll('.tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===idx));
  const el=$('bodyText');
- el.innerHTML=idx?'<h3>決定事項</h3><p>来月の体験会は、土曜日の午後に駅前のホールで開催。定員は30人。</p><h3>次にやること</h3><ul><li>'+esc(names[1])+'が今日中に会場を予約し、費用を確認する。</li><li>'+esc(names[lines[5][0]])+'が金曜日までに地図付きの案内文を作成する。</li></ul>':
- lines.map(([id,time,text])=>'<article><div class="row">'+button('name'+id,'<span class="avatar a'+id+'">'+'ABC'[id]+'</span>'+esc(names[id])+icon('pen'),'who')+'<time>'+time+'</time></div><p>'+text+'</p></article>').join('');
+ el.innerHTML=idx?'<h3>決定事項</h3><p>'+current.decision+'</p><h3>次にやること</h3><ul>'+current.tasks.map(([i,task])=>'<li>'+nameOf(current.turns[i].id)+task+'</li>').join('')+'</ul>':
+ current.turns.map(({id,time,text},i)=>'<article><div class="row">'+button('turn'+i,avatar(id)+nameOf(id)+icon('pen'),'who')+'<time>'+time+'</time></div><p>'+text+'</p></article>').join('');
  el.scrollTop=0
 }
 function modal(title,html){
  sheet.innerHTML='<div class="between"><h2 id="sheetTitle">'+title+'</h2>'+button('close',icon('close'),'','閉じる')+'</div>'+html;
  sheet.showModal()
 }
-function rename(id){
- modal('話者名を変更','<p>この会議の発言録と議事録に反映します。</p><form><input aria-label="話者名" maxlength="24" required><button class="primary">変更</button></form>');
- const input=sheet.querySelector('input');input.value=names[id];input.focus();input.select();
- sheet.querySelector('form').onsubmit=e=>{e.preventDefault();if(!input.value.trim())return;names[id]=input.value.trim();const y=$('bodyText').scrollTop;sheet.close();showTab(tab);$('bodyText').scrollTop=y}
+let selected=0;
+const turn=()=>current.turns[selected];
+function refresh(){
+ const y=$('bodyText').scrollTop;
+ showTab(tab);$('bodyText').scrollTop=y
+}
+function change(fn){
+ current.history.push({names:current.names.slice(),turns:current.turns.map(t=>({...t}))});
+ fn();sheet.close();refresh()
+}
+function actions(i){
+ selected=i;
+ const {id,text,time}=turn();
+ const row=(key,svg,label)=>button(key,icon(svg)+label+'<span class="end">'+icon('right')+'</span>','item');
+ modal(nameOf(id),'<p class="quote">'+time+'　'+text+'</p>'+
+ row('assign','people','この発言の話者を変更')+
+ row('rename','pen','名前を変更')+
+ (speakers().length>1?row('merge','people','別の話者に統合'):'')+
+ row('match','mic','同じ声の発言を探す')+
+ '<small>変更はこの会議だけに反映されます。</small>')
+}
+function editName(add){
+ const id=turn().id;
+ modal(add?'新しい話者':'名前を変更','<p>'+(add?'この発言だけを新しい話者に移します。':'この会議の「'+nameOf(id)+'」を一括変更します。')+'</p><form><input aria-label="話者名" placeholder="名前を入力" maxlength="24" required><button class="primary">'+(add?'追加':'変更')+'</button></form>');
+ const input=sheet.querySelector('input');input.value=add?'':current.names[id];input.focus();input.select();
+ input.oninput=()=>input.setCustomValidity('');
+ sheet.querySelector('form').onsubmit=e=>{
+  e.preventDefault();const value=input.value.trim();
+  if(!value||speakers().some(k=>(add||k!==id)&&current.names[k]===value)){
+   input.setCustomValidity(value?'同じ名前の話者がいます':'名前を入力してください');input.reportValidity();return
+  }
+  if(!add&&value===current.names[id]){sheet.close();return}
+  change(()=>{if(add)turn().id=current.names.push(value)-1;else current.names[id]=value})
+ }
+}
+function choose(merge){
+ const {id,time,text}=turn();
+ modal(merge?'統合先を選択':'この発言の話者',merge?'<p>「'+nameOf(id)+'」の発言をすべて移します。</p>':'<p class="quote">'+time+'　'+text+'</p>');
+ const list=speakers().filter(k=>!merge||k!==id).map(k=>button((merge?'into':'set')+k,avatar(k)+nameOf(k)+(k===id?icon('check'):''),'item')).join('');
+ sheet.insertAdjacentHTML('beforeend',list+(merge?'':button('add','＋ 新しい話者','item')))
+}
+function mergeInto(to){
+ const from=turn().id, n=current.turns.filter(t=>t.id===from).length;
+ modal('話者を統合','<p>「'+nameOf(from)+'」の発言'+n+'件を「'+nameOf(to)+'」に移します。</p><b>発言者 '+speakers().length+'人 → '+(speakers().length-1)+'人</b>'+button('confirm'+to,'統合する','primary'))
+}
+function match(){
+ const {id,time,text}=turn();
+ const candidates=current.turns.map((t,i)=>current.voices[i]===current.voices[selected]&&t.id!==id?
+ '<label><input type="checkbox" value="'+i+'"><span><small>'+t.time+'　'+nameOf(t.id)+'</small>'+t.text+'</span></label>':'').join('');
+ modal('同じ声の候補','<small>この会議内のサンプルです。音声解析は行いません。</small><p class="quote">'+nameOf(id)+'　'+time+'<br>'+text+'</p>'+
+ (candidates?'<b>「'+nameOf(id)+'」に移す発言を選択</b>'+candidates+button('apply','選択した発言を変更','primary'):'<p>他の話者に割り当てられた候補はありません。</p>'));
+ const apply=sheet.querySelector('[data-go=apply]');
+ if(apply){apply.disabled=true;sheet.querySelectorAll('input').forEach(c=>c.onchange=()=>apply.disabled=!sheet.querySelector('input:checked'))}
 }
 function output(){
- return !tab&&(sample||mode==='複数人')?lines.map(([i,t,s])=>t+'　'+names[i]+'\n'+s).join('\n\n'):$('bodyText').innerText
+ return !tab&&current?current.turns.map(({id,time,text})=>time+'　'+current.names[id]+'\n'+text).join('\n\n'):$('bodyText').innerText
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-go]');
@@ -209,10 +298,30 @@ document.addEventListener('click',async e=>{
  if(a==='home'){expected=0;home()}
  if(a==='count')pickCount();
  if(/^count[0-8]$/.test(a)){mode=a==='count1'?'1人':'複数人';expected=mode==='1人'?0:Number(a.slice(5));home()}
- if(a==='sample'||a==='stop')result(a==='sample');
+ if(a==='sample')result(meetings[0]);
+ if(a.startsWith('open'))result(meetings[+a.slice(4)]);
+ if(a==='stop'){
+  if(mode==='1人')result(null);
+  else{
+   const ids=expected===2?[0,1,0,0,1,0]:voices.slice();
+   const m=workshop('録音デモ '+(++recordingNo),ids,ids.slice());
+   meetings.push(m);result(m)
+  }
+ }
  if(a==='start')start();
  if(a==='transcript'||a==='minutes')showTab(+(a==='minutes'));
- if(a.startsWith('name'))rename(+a.slice(-1));
+ if(a.startsWith('turn'))actions(+a.slice(4));
+ if(a==='rename'||a==='add')editName(a==='add');
+ if(a==='assign'||a==='merge')choose(a==='merge');
+ if(/^set[0-9]+$/.test(a)&&turn().id!==+a.slice(3))change(()=>turn().id=+a.slice(3));
+ if(a.startsWith('into'))mergeInto(+a.slice(4));
+ if(a.startsWith('confirm'))change(()=>{
+  const from=turn().id;
+  current.turns.forEach(t=>{if(t.id===from)t.id=+a.slice(7)})
+ });
+ if(a==='match')match();
+ if(a==='apply')change(()=>sheet.querySelectorAll('input:checked').forEach(c=>current.turns[+c.value].id=turn().id));
+ if(a==='undo'&&current.history.length){Object.assign(current,current.history.pop());refresh()}
  if(a==='settings')modal('文字サイズ','<p>発言録と議事録の文字の大きさ</p>'+[16,18,22].map((n,i)=>button('size'+n,'<span style="font-size:'+n+'px">'+['小','標準','大'][i]+'</span>'+(size===n?icon('check'):''),'item')).join(''));
  if(a.startsWith('size')){size=+a.slice(4);document.documentElement.style.setProperty('--size',size+'px')}
  if(a==='more')modal('その他の操作',(navigator.share?button('share',icon('share')+'共有','item'):'')+button('save',icon('doc')+'保存（txt）','item'));
