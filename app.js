@@ -3,7 +3,7 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '15';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '16';        // 更新するときは index.html の ?v= と一緒に上げる
 const KEY_STORE = 's2t_gemini_api_key';
 const MODE_STORE = 's2t_mode';
 const TEXT_STORE = 's2t_text';
@@ -93,7 +93,7 @@ function applyDict(text) {
 }
 function showDictCount() {
   const d = parseDict(els.dictInput.value);
-  els.dictCount.textContent = d.total ? `${d.total} 語` + (d.rules.length ? `（置き換え ${d.rules.length} 件）` : '') + (d.total > 1000 ? '：1,000 語を超えた分は使われません' : '') : '';
+  els.dictCount.textContent = d.total ? `${d.total} 語 / 1,000 語` + (d.rules.length ? `（置き換え ${d.rules.length} 件）` : '') + (d.total > 1000 ? '：1,000 語を超えた分は使われません' : '') : '0 語 / 1,000 語';
 }
 
 // ---------- 文章 ----------
@@ -179,19 +179,84 @@ function setState(s) {
 
 // ---------- 設定 ----------
 function getKey() { return localStorage.getItem(KEY_STORE) || ''; }
+const draftKey = () => els.keyInput.value.replace(/\s+/g, '');
+const validKey = key => /^AIza[0-9A-Za-z_-]{20,}$/.test(key);
+const draftModels = () => Object.fromEntries(Object.entries(MODEL_SELECTS).map(([k, sel]) => [k, sel.value]));
+let listRequest = 0;
+let lastPage = 'key';
+
+function updateOverview() {
+  const key = draftKey();
+  $('keySummary').textContent = !key ? '未設定 · ここから始める' : key === getKey() ? '設定済み' : '入力済み';
+  $('keySummary').classList.toggle('prompt', !key);
+  $('modeSummary').textContent = document.querySelector('input[name=mode]:checked')?.value === 'SMART' ? '整形あり' : 'そのまま';
+  const n = Object.values(draftModels()).filter(Boolean).length;
+  $('modelSummary').textContent = n ? `3用途のうち ${n} 件を指定` : 'すべておまかせ';
+  $('dictSummary').textContent = parseDict(els.dictInput.value).total + ' 語';
+}
+function showPage(page) {
+  const home = page === 'overview';
+  const entry = document.querySelector('[data-page="' + page + '"]');
+  els.setupErr.textContent = els.setupMsg.textContent = '';
+  els.showKey.checked = false;
+  els.keyInput.type = 'password';
+  els.exportKey.checked = false;
+  $('deleteKey').hidden = !getKey() || !draftKey();
+  $('closeSetup').hidden = !home;
+  $('backSetup').hidden = home;
+  $('setupTitle').textContent = home ? '設定' : entry.querySelector('span').firstChild.textContent;
+  els.setup.querySelectorAll('section').forEach(el => { el.hidden = el.id !== page; });
+  if (home) updateOverview();
+  else lastPage = page;
+  if (page === 'models') {
+    const key = draftKey();
+    $('goKey').hidden = validKey(key);
+    if (validKey(key)) loadModelList(key);
+    else $('mProbe').textContent = 'キーを入力するとモデルの一覧を取得できます。';
+  }
+  $('setupBody').scrollTop = 0;
+  $('setupTitle').focus({ preventScroll:true });
+}
+function resetModelList() {
+  listRequest++;
+  modelList = null;
+  fillModelSelects(draftModels());
+  els.setup.querySelectorAll('.mstat').forEach(el => { el.textContent = ''; el.className = 'mstat'; });
+}
 function openSetup(err) {
   els.keyInput.value = getKey();
-  els.setupErr.textContent = err || '';
-  els.setupMsg.textContent = '';
   els.dictInput.value = localStorage.getItem(DICT_STORE) || '';
   showDictCount();
-  document.querySelectorAll('input[name=mode]').forEach((r) => { r.checked = r.value === mode; });
+  document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === mode; });
+  resetModelList();
   fillModelSelects(models);
-  Object.keys(MODEL_SELECTS).forEach((k) => { const st = $('m' + k[0].toUpperCase() + k.slice(1) + 'Stat'); st.className = 'mstat'; st.textContent = ''; });
-  loadModelList(getKey());
-  els.setup.classList.add('show');
+  els.setup.showModal();
+  showPage(err ? 'key' : 'overview');
+  els.setupErr.textContent = err || '';
 }
-function closeSetup() { els.setup.classList.remove('show'); }
+function closeSetup() {
+  listRequest++;
+  els.setup.close();
+  els.keyInput.value = '';
+}
+els.setup.querySelectorAll('[data-page]').forEach(btn => {
+  btn.onclick = () => showPage(btn.dataset.page);
+});
+$('backSetup').onclick = () => {
+  showPage('overview');
+  document.querySelector('[data-page="' + lastPage + '"]').focus({ preventScroll:true });
+};
+els.setup.oncancel = e => {
+  e.preventDefault();
+  if ($('overview').hidden) $('backSetup').click();
+  else $('closeSetup').click();
+};
+$('goKey').onclick = () => showPage('key');
+els.keyInput.oninput = resetModelList;
+$('resetModels').onclick = () => {
+  fillModelSelects({});
+  Object.keys(MODEL_SELECTS).forEach(slot => checkModel(slot, '', ''));
+};
 
 // ---------- モデルの選択 ----------
 const MODEL_SELECTS = { live: $('mLive'), fast: $('mFast'), smart: $('mSmart') };
@@ -240,7 +305,7 @@ function probeLive(id, key) {
 function showHiddenNote() {
   $('mProbe').textContent = paidHidden ? `有料枠のみのモデル ${paidHidden} 個は表示していません（課金を設定したキーなら表示されます）。` : '';
 }
-async function probeAll(key) {
+async function probeAll(key, request) {
   const tag = keyTag(key);
   if (probe.tag !== tag || Date.now() - probe.t > PROBE_TTL) probe = { tag, t: Date.now(), res: {} };
   const jobs = [];
@@ -251,11 +316,11 @@ async function probeAll(key) {
   note.textContent = '使えるモデルを確かめています…';
   await Promise.all(jobs.map(async ([kind, id]) => {   // 全部いっぺんに確かめる
     const v = kind === 'live' ? await probeLive(id, key) : await probeText(id, key);
-    if (v) probe.res[id] = v;
+    if (request === listRequest && v) probe.res[id] = v;
   }));
+  if (request !== listRequest) return;
   localStorage.setItem(PROBE_STORE, JSON.stringify(probe));
-  const chosen = {}; Object.entries(MODEL_SELECTS).forEach(([k, sel]) => { chosen[k] = sel.value; });
-  fillModelSelects(chosen);
+  fillModelSelects(draftModels());
   showHiddenNote();
 }
 function fillModelSelects(chosen) {
@@ -290,12 +355,15 @@ function fillModelSelects(chosen) {
   });
 }
 async function loadModelList(key) {
-  const stat = $('mLiveStat');
-  if (!key) { $('mProbe').textContent = ''; Object.keys(MODEL_SELECTS).forEach((k) => { $('m' + k[0].toUpperCase() + k.slice(1) + 'Stat').textContent = ''; }); return; }
+  const request = ++listRequest;
+  const stat = $('mProbe');
+  stat.className = 'mstat';
+  stat.textContent = 'モデル一覧を取得中…';
   try {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
+    if (request !== listRequest) return;
     const all = (j.models || []).map((m) => ({ id: m.name.replace(/^models\//, ''), name: m.displayName || '', methods: m.supportedGenerationMethods || [] }));
     modelList = {
       live: all.filter((m) => m.methods.includes('bidiGenerateContent') && /transcribe/i.test(m.id)),
@@ -303,10 +371,10 @@ async function loadModelList(key) {
     };
     const tag = keyTag(key);
     if (probe.tag !== tag || Date.now() - probe.t > PROBE_TTL) probe = { tag, t: Date.now(), res: {} };
-    const chosen = {}; Object.entries(MODEL_SELECTS).forEach(([k, sel]) => { chosen[k] = sel.value; });
-    fillModelSelects(chosen);
-    probeAll(key);
+    fillModelSelects(draftModels());
+    await probeAll(key, request);
   } catch (e) {
+    if (request !== listRequest) return;
     stat.className = 'mstat ng'; stat.textContent = 'モデルの一覧を取得できませんでした（キーを確かめてください）。';
   }
 }
@@ -316,7 +384,7 @@ async function checkModel(slot, model, key) {
   if (!model) { stat.className = 'mstat'; stat.textContent = ''; return; }
   if (!key) { stat.className = 'mstat'; stat.textContent = 'キーを入れると、使えるかを確かめられます。'; return; }
   stat.className = 'mstat'; stat.textContent = '確かめています…';
-  const show = (ok, msg) => { if (MODEL_SELECTS[slot].value !== model) return; stat.className = 'mstat ' + (ok ? 'ok' : 'ng'); stat.textContent = msg; };
+  const show = (ok, msg) => { if (draftKey() !== key || MODEL_SELECTS[slot].value !== model) return; stat.className = 'mstat ' + (ok ? 'ok' : 'ng'); stat.textContent = msg; };
   if (slot === 'live') {
     const ws = new WebSocket(WS_BASE + '?key=' + encodeURIComponent(key));
     let done = false;
@@ -331,13 +399,13 @@ async function checkModel(slot, model, key) {
   try {
     await callModelOnce(model, '「OK」とだけ返してください。', 'テスト', key);
     show(true, '✓ 使えます');
-    probe.res[model] = 'ok';
+    if (probe.tag === keyTag(key)) probe.res[model] = 'ok';
   } catch (e) {
     show(false, /有料枠のみ/.test(e.message) ? '✗ 有料枠のみ' : '✗ ' + e.message.replace(/設定でモデルを選び直してください。|もう一度押してください。/, ''));
   }
 }
 Object.entries(MODEL_SELECTS).forEach(([slot, sel]) => {
-  sel.onchange = () => checkModel(slot, sel.value, els.keyInput.value.replace(/\s+/g, '') || getKey());
+  sel.onchange = () => checkModel(slot, sel.value, draftKey());
 });
 $('openSetup').onclick = () => openSetup();
 $('closeSetup').onclick = () => { closeSetup(); render(); };
@@ -345,7 +413,8 @@ els.showKey.onchange = () => { els.keyInput.type = els.showKey.checked ? 'text' 
 els.dictInput.addEventListener('input', showDictCount);
 $('saveKey').onclick = () => {
   const k = els.keyInput.value.replace(/\s+/g, '');
-  if (k && !/^AIza[0-9A-Za-z_-]{20,}$/.test(k)) { els.setupErr.textContent = 'キーの形式が正しくありません（AIza で始まる文字列を貼り付けてください）。'; return; }
+  if (k && !validKey(k)) { showPage('key'); els.setupErr.textContent = 'キーの形式が正しくありません（AIza で始まる文字列を貼り付けてください）。'; return; }
+  if (!k && getKey() && !confirm('この端末から API キーを削除して保存しますか？')) return;
   if (k) localStorage.setItem(KEY_STORE, k); else localStorage.removeItem(KEY_STORE);
   localStorage.setItem(DICT_STORE, els.dictInput.value);
   dict = parseDict(els.dictInput.value);
@@ -359,10 +428,10 @@ $('saveKey').onclick = () => {
   render();
 };
 $('deleteKey').onclick = () => {
-  localStorage.removeItem(KEY_STORE);
   els.keyInput.value = '';
-  els.setupErr.textContent = 'この端末からキーを削除しました。';
-  render();
+  resetModelList();
+  showPage('overview');
+  els.setupMsg.textContent = '「保存」でこの端末からキーを削除します。';
 };
 
 // ---------- 設定の書き出し・読み込み ----------
@@ -374,7 +443,7 @@ async function shareFile(file) {
   } catch (e) { if (e && e.name === 'AbortError') return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file); a.download = file.name;
-  document.body.appendChild(a); a.click(); a.remove();
+  (els.setup.open ? els.setup : document.body).appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 $('exportBtn').onclick = () => {
@@ -383,7 +452,7 @@ $('exportBtn').onclick = () => {
     mode: sel ? sel.value : mode, dictionary: els.dictInput.value,
     models: Object.fromEntries(Object.entries(MODEL_SELECTS).map(([k, s2]) => [k, s2.value])) };
   if (els.exportKey.checked) {
-    const k = els.keyInput.value.replace(/\s+/g, '') || getKey();
+    const k = draftKey();
     if (k) data.apiKey = k;
   }
   const name = `speech2text-live-設定_${stamp()}.json`;
@@ -400,12 +469,14 @@ els.importFile.onchange = async () => {
   if (typeof data.dictionary === 'string') { els.dictInput.value = data.dictionary; showDictCount(); }
   if (data.mode === 'SMART' || data.mode === 'VERBATIM') document.querySelectorAll('input[name=mode]').forEach((r) => { r.checked = r.value === data.mode; });
   if (typeof data.apiKey === 'string' && data.apiKey) els.keyInput.value = data.apiKey;
+  resetModelList();
   if (data.models && typeof data.models === 'object') {
     const m = {}; Object.keys(MODEL_SELECTS).forEach((k) => { if (typeof data.models[k] === 'string') m[k] = data.models[k]; });
     fillModelSelects(m);
   }
+  showPage('overview');
   const n = parseDict(els.dictInput.value).total;
-  els.setupMsg.textContent = `読み込みました（辞書 ${n} 語` + (data.apiKey ? '・API キーあり' : '') + '）。「保存して閉じる」を押すと反映されます。';
+  els.setupMsg.textContent = `読み込みました（辞書 ${n} 語` + (data.apiKey ? '・API キーあり' : '') + '）。「保存」を押すと反映されます。';
 };
 
 // ---------- コピー・保存・クリア ----------

@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T Live">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=15">
+<link rel="manifest" href="manifest.webmanifest?v=16">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
@@ -91,31 +91,46 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
   .side { flex:1; height:46px; border-radius:23px; border:1px solid var(--line); background:var(--bg); color:var(--fg); font-size:16px; }
   .side:disabled { opacity:.35; }
   /* 設定画面 */
-  #setup { position:fixed; inset:0; background:var(--bg); padding: calc(env(safe-area-inset-top) + 20px) 20px 20px;
-    overflow-y:auto; display:none; }
-  #setup.show { display:block; }
-  #setup h2 { font-size:22px; margin:0 0 12px; }
-  #setup p, #setup li { font-size:15px; line-height:1.6; color:var(--fg); }
-  #setup .note { color:var(--sub); font-size:13px; }
-  #setup input[type=password], #setup input[type=text] { width:100%; font-size:16px; padding:12px; border-radius:10px;
-    border:1px solid var(--line); background:var(--card); color:var(--fg); }
-  #setup .row { display:flex; gap:8px; align-items:center; margin:8px 0; }
-  #setup label { font-size:15px; }
-  .primary { width:100%; height:50px; border-radius:12px; border:0; background:var(--accent); color:#fff; font-size:17px;
-    font-weight:600; margin-top:16px; }
-  .secondary { width:100%; height:44px; border-radius:12px; border:1px solid var(--line); background:none; color:var(--fg);
-    font-size:15px; margin-top:10px; }
-  #setupErr { color:var(--rec); font-size:14px; min-height:20px; }
-  #setupMsg { color:var(--accent); font-size:14px; }
-  .mlabel { display:block; font-size:14px; color:var(--sub); margin:10px 0 4px; }
-  .msel { width:100%; font:inherit; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--line);
-    background:var(--card); color:var(--fg); -webkit-appearance:none; appearance:none; }
-  .mstat { font-size:13px; min-height:18px; margin-top:4px; color:var(--sub); }
-  .mstat.ok { color:#1f9d55; } .mstat.ng { color:var(--rec); }
-  #dictInput { width:100%; font:inherit; font-size:16px; line-height:1.5; padding:10px 12px; border-radius:10px;
-    border:1px solid var(--line); background:var(--card); color:var(--fg); resize:vertical; }
-  fieldset { border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:18px 0 0; }
-  legend { font-size:14px; color:var(--sub); padding:0 6px; }
+  #setup { width:100%; max-width:580px; height:100%; max-height:100%; border:0; padding:0;
+    background:var(--card); color:var(--fg); color-scheme:light dark; }
+  #setup::backdrop { background:#0006; }
+  #setup[open] { display:flex; flex-direction:column; }
+  #setup [hidden], #setup .mstat:empty, #setupErr:empty, #setupMsg:empty { display:none; }
+  #setup button { cursor:pointer; font:inherit; color:var(--accent); background:none; border:0; min-height:44px; }
+  .setupBar { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:calc(6px + env(safe-area-inset-top)) 12px 6px;
+    background:var(--bg); border-bottom:1px solid var(--line); }
+  #setup h2 { outline:none; margin:0; font-size:17px; text-align:center; }
+  #setup .navLeft { justify-self:start; font-size:15px; padding:0 4px; }
+  #setup #backSetup::before { content:""; display:inline-block; width:9px; height:9px; border:solid; border-width:0 0 2px 2px; transform:rotate(45deg); }
+  #setup #saveKey { justify-self:end; font-weight:700; padding:0 6px; }
+  #setupBody { overflow:auto; overscroll-behavior:contain; padding:18px 16px calc(22px + env(safe-area-inset-bottom)); }
+  #setup h3 { margin:20px 4px 7px; color:var(--sub); font-size:13px; font-weight:500; }
+  #setup h3:first-child { margin-top:0; }
+  .group { border-radius:16px; background:var(--bg); padding:0 14px; }
+  #setup .entry, .choice { width:100%; display:flex; align-items:center; gap:12px; min-height:66px; padding:11px 0;
+    text-align:left; color:var(--fg); }
+  .group > * + * { border-top:1px solid var(--line) !important; }
+  .entry svg { width:34px; height:34px; flex:none; padding:6px; border-radius:10px; background:var(--tint); color:white; }
+  .entry::after { content:""; width:7px; height:7px; border:solid var(--sub); border-width:2px 2px 0 0; transform:rotate(45deg); margin:0 4px 0 auto; flex:none; }
+  #setup small { display:block; margin-top:3px; color:var(--sub); line-height:1.45; font-size:13px; overflow-wrap:anywhere; }
+  #setup .prompt { color:var(--accent); }
+  #setup p, #setupMsg, #setupErr, #setup details, .mstat { font-size:14px; line-height:1.6; margin:10px 4px; overflow-wrap:anywhere; }
+  #setup .note, .mstat { color:var(--sub); }
+  #setup a, #setup summary, #setupMsg { color:var(--accent); }
+  #setupErr, #setup #deleteKey, .mstat.ng { color:var(--rec); }
+  .mstat.ok { color:#19864e; }
+  #setup input:is([type=text],[type=password]), #dictInput, .msel { width:100%; font:inherit; font-size:16px;
+    padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+  .msel { -webkit-appearance:none; appearance:none; min-height:48px; padding-right:32px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23888890' stroke-width='2'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 12px center; }
+  #dictInput { line-height:1.6; resize:vertical; }
+  #setup label:not(.mlabel) { display:flex; align-items:center; gap:10px; min-height:46px; }
+  #setup input:is([type=checkbox],[type=radio]) { width:20px; height:20px; flex:none; accent-color:var(--accent); }
+  #setup .action { width:100%; min-height:50px; font-weight:600; }
+  .mlabel { display:block; font-size:15px; margin:18px 4px 6px; font-weight:600; }
+  @media (min-width:600px) { #setup { height:min(760px,92dvh); border-radius:22px; } }
+  @media (max-width:360px) { #setup h2 { font-size:15px; } .setupBar { padding-inline:8px; } }
 </style>
 </head>
 <body>
@@ -149,52 +164,99 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
     <button class="sheet-cancel" id="sheetCancel">キャンセル</button>
   </div>
 </div>
-<div id="setup">
-  <h2>設定</h2>
-  <div id="setupMsg"></div>
-  <p>Gemini の API キーを貼り付けてください。<br><span class="note">AIza で始まる文字列です。<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> で取得できます。</span></p>
-  <div class="row"><input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza..."></div>
-  <div class="row"><label><input type="checkbox" id="showKey"> キーを表示</label></div>
-  <div id="setupErr"></div>
-  <fieldset>
-    <legend>文字起こしの方式</legend>
-    <div class="row"><label><input type="radio" name="mode" value="VERBATIM"> そのまま（話したとおり・おすすめ）</label></div>
-    <div class="row"><label><input type="radio" name="mode" value="SMART"> 整形あり（「えーと」などを除き、言い直しを整理）</label></div>
-    <p class="note">整形ありは、話していない言葉を補ったり、文の順番を入れ替えたりすることがあります。送る前に必ず読み返してください。</p>
-  </fieldset>
-  <fieldset>
-    <legend>モデル</legend>
-    <p class="note">ふつうは「おまかせ」のままで大丈夫です。一覧はこのキーで使えるモデルを Google から取得しています。このキーで使えないモデルは表示しません。</p>
-    <div class="mstat" id="mProbe"></div>
-    <label class="mlabel" for="mLive">文字起こし</label>
-    <select id="mLive" class="msel" data-slot="live"></select><div class="mstat" id="mLiveStat"></div>
-    <label class="mlabel" for="mFast">整える・話題別・要点（速さ重視）</label>
-    <select id="mFast" class="msel" data-slot="fast"></select><div class="mstat" id="mFastStat"></div>
-    <label class="mlabel" for="mSmart">議事録・メール（正確さ重視）</label>
-    <select id="mSmart" class="msel" data-slot="smart"></select><div class="mstat" id="mSmartStat"></div>
-  </fieldset>
-  <fieldset>
-    <legend>専門用語の辞書</legend>
-    <p class="note">1 行に 1 語、<b>正しい表記だけ</b>を書けば OK です（最大 1,000 語）。英語の読みの登録は不要です（例：Qwen と書けば「くうぇん」が Qwen になります）。<br>
-    それでも直らない語だけ、「正しい表記 = 出てしまう誤り」と書くと、文字起こしの後で置き換えます（誤りが複数なら , で区切る）。</p>
-    <textarea id="dictInput" rows="7" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Qwen&#10;Gemini&#10;Speech2Text&#10;株式会社サンプル&#10;Qwen = クウェン, くうぇん"></textarea>
-    <p class="note" id="dictCount"></p>
-  </fieldset>
-  <fieldset>
-    <legend>設定の書き出し・読み込み</legend>
-    <p class="note">辞書と方式（とキー）をファイルにして、別の端末や人に渡せます。書き出すと共有シートが開くので、「"ファイル"に保存」で保存先を選んでください。</p>
-    <div class="row"><label><input type="checkbox" id="exportKey"> API キーも含める（自分の端末どうしで移すときだけ）</label></div>
-    <button class="secondary" id="exportBtn">設定を書き出す</button>
-    <button class="secondary" id="importBtn">設定を読み込む</button>
-    <input type="file" id="importFile" accept=".json,application/json,text/plain" style="display:none">
-  </fieldset>
-  <button class="primary" id="saveKey">保存して閉じる</button>
-  <button class="secondary" id="closeSetup">閉じる</button>
-  <button class="secondary" id="deleteKey">この端末からキーを削除</button>
-  <p class="note">キーはこの端末の中だけに保存され、Google 以外には送られません。<br>
-  iPhone / iPad では、Safari の共有ボタン →「ホーム画面に追加」で追加し、<b>ホーム画面のアイコンから開いてから</b>キーを入れてください（Safari のタブとホーム画面のアプリは、保存場所が別です）。<br>
-  無料枠では、話した内容が Google のサービス改善に使われます。機密や個人情報は話さないでください。</p>
-</div>
-<script src="app.js?v=15"></script>
+<dialog id="setup" aria-labelledby="setupTitle">
+  <div class="setupBar">
+    <button class="navLeft" id="closeSetup">キャンセル</button>
+    <button class="navLeft" id="backSetup" hidden>設定</button>
+    <h2 id="setupTitle" tabindex="-1">設定</h2>
+    <button id="saveKey">保存</button>
+  </div>
+  <div id="setupBody">
+    <div id="setupErr" role="alert"></div>
+    <div id="setupMsg" role="status"></div>
+    <section id="overview">
+      <h3>接続</h3>
+      <div class="group">
+        <button class="entry" data-page="key">
+          <svg style="--tint:#1875d1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 14a7 7 0 1 1 4 4l-3 3H7v-4H3v-4z" transform="rotate(-10 12 12)"/><circle cx="16" cy="8" r="1.5"/></svg>
+          <span>Gemini API キー<small id="keySummary"></small></span>
+        </button>
+      </div>
+      <h3>文字起こしと編集</h3>
+      <div class="group">
+        <button class="entry" data-page="mode">
+          <svg style="--tint:#d64b54" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>
+          <span>文字起こしの方式<small id="modeSummary"></small></span>
+        </button>
+        <button class="entry" data-page="models">
+          <svg style="--tint:#7354cf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+          <span>モデル選択<small id="modelSummary"></small></span>
+        </button>
+        <button class="entry" data-page="dict">
+          <svg style="--tint:#128575" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
+          <span>専門用語の辞書<small id="dictSummary"></small></span>
+        </button>
+      </div>
+      <h3>データ管理</h3>
+      <div class="group">
+        <button class="entry" data-page="transfer">
+          <svg style="--tint:#60758a" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h17l-5-5m6 13H4l5 5"/></svg>
+          <span>書き出し・読み込み<small>設定をファイルで移す</small></span>
+        </button>
+      </div>
+      <p class="note">「保存」で変更をまとめて反映し、設定を閉じます。</p>
+    </section>
+    <section id="key" hidden>
+      <label for="keyInput">Gemini の API キーを貼り付けてください。</label>
+      <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
+      <label><input type="checkbox" id="showKey">キーを表示</label>
+      <p><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio でキーを取得 ↗</a></p>
+      <p class="note">キーはこの端末に保存し、Google への接続に使います。Safari とホーム画面のアプリでは保存場所が異なります。ホーム画面で使う場合は、追加したアイコンから開いて入力してください。</p>
+      <p class="note">無料枠では音声が Google のサービス改善に使われます。機密情報や個人情報は話さないでください。</p>
+      <div class="group"><button class="action" id="deleteKey">この端末からキーを削除</button></div>
+    </section>
+    <section id="mode" hidden>
+      <div class="group">
+        <label class="choice"><input type="radio" name="mode" value="VERBATIM"><span>そのまま（おすすめ）<small>言い直しも含めて、話したとおりに記録します。</small></span></label>
+        <label class="choice"><input type="radio" name="mode" value="SMART"><span>整形あり<small>「えーと」などを除き、言い直しを整理します。</small></span></label>
+      </div>
+      <p class="note">整形すると、言葉が補われたり文の順序が変わったりすることがあります。送信前に読み返してください。</p>
+    </section>
+    <section id="models" hidden>
+      <p class="note">用途ごとに選べます。「おまかせ」ではおすすめのモデルを使います。</p>
+      <button id="goKey">API キーを設定する ›</button>
+      <div id="mProbe" class="mstat" role="status"></div>
+      <label class="mlabel" for="mLive">リアルタイム文字起こし</label>
+      <select id="mLive" class="msel" data-slot="live"></select><div class="mstat" role="status" id="mLiveStat"></div>
+      <label class="mlabel" for="mFast">整える・話題別・要点（速さ重視）</label>
+      <select id="mFast" class="msel" data-slot="fast"></select><div class="mstat" role="status" id="mFastStat"></div>
+      <label class="mlabel" for="mSmart">議事録・メール（正確さ重視）</label>
+      <select id="mSmart" class="msel" data-slot="smart"></select><div class="mstat" role="status" id="mSmartStat"></div>
+      <button id="resetModels" class="action">すべておまかせに戻す</button>
+    </section>
+    <section id="dict" hidden>
+      <label for="dictInput">正しい表記を1行に1語ずつ入力します。</label>
+      <textarea id="dictInput" rows="8" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Qwen&#10;Gemini&#10;株式会社サンプル"></textarea>
+      <p class="note" id="dictCount"></p>
+      <details><summary>読み方や誤変換を指定するには</summary>
+        <p>英語の読みは通常不要です。誤変換が続く場合は、正しい表記の後に「=」と誤変換例を書きます。複数ある場合はカンマで区切ります。</p>
+        <p>Qwen = クウェン, くうぇん</p>
+      </details>
+    </section>
+    <section id="transfer" hidden>
+      <h3>書き出し</h3>
+      <div class="group">
+        <label class="choice"><input type="checkbox" id="exportKey"><span>API キーも含める<small>自分の端末間で移す場合だけ選んでください。</small></span></label>
+        <button class="action" id="exportBtn">設定を書き出す</button>
+      </div>
+      <p class="note">方式・モデル・辞書を JSON ファイルにします。iPhone では共有メニューから「ファイルに保存」を選びます。</p>
+      <h3>読み込み</h3>
+      <div class="group"><button class="action" id="importBtn">設定を読み込む</button></div>
+      <input type="file" id="importFile" accept=".json,application/json,text/plain" hidden>
+      <p class="note">読み込んだ内容は、右上の「保存」を押すと反映されます。</p>
+    </section>
+  </div>
+</dialog>
+<script src="app.js?v=16"></script>
 </body>
 </html>
