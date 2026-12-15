@@ -26,7 +26,7 @@ let mode = 'VERBATIM';
 let t0 = 0, timerId = null;
 
 // 音声処理の部品はページを開いた時点で読み込んでおき、押した直後から音を拾えるようにする
-const VERSION = '3';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '4';        // 更新するときは index.html の ?v= と一緒に上げる
 let workletUrl = 'pcm-worklet.js?v=' + VERSION;
 fetch(workletUrl).then((r) => r.ok ? r.text() : Promise.reject())
   .then((code) => { workletUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' })); })
@@ -60,7 +60,12 @@ function render() {
     state === 'connecting' ? '準備中…' :
     state === 'recording' ? (has ? 'タップで止める' : '話してください（タップで止める）') :
     state === 'finishing' ? '仕上げ中…' :
+    !getKey() ? 'API キーが未設定です。タップして設定してください' :
     (has ? 'タップで新しく話す' : 'タップして話す');
+  const noKey = state === 'idle' && !getKey();
+  els.pad.classList.toggle('nokey', noKey);
+  if (noKey) setStatus('⚠ API キーが未設定です。右上の歯車、または下の画面をタップして設定してください。', true);
+  else if (els.status.textContent.startsWith('⚠ API キーが未設定')) setStatus('');
   const busy = state !== 'idle';
   els.copy.disabled = busy || !committed;
   els.clear.disabled = busy || !committed;
@@ -85,7 +90,7 @@ function openSetup(err) {
 }
 function closeSetup() { els.setup.classList.remove('show'); }
 $('openSetup').onclick = () => openSetup();
-$('closeSetup').onclick = () => { if (getKey()) closeSetup(); else els.setupErr.textContent = 'API キーを保存してください。'; };
+$('closeSetup').onclick = () => { closeSetup(); render(); };
 els.showKey.onchange = () => { els.keyInput.type = els.showKey.checked ? 'text' : 'password'; };
 $('saveKey').onclick = () => {
   const k = els.keyInput.value.replace(/\s+/g, '');
@@ -95,11 +100,13 @@ $('saveKey').onclick = () => {
   if (sel) { mode = sel.value; localStorage.setItem(MODE_STORE, mode); }
   closeSetup();
   setStatus('保存しました。');
+  render();
 };
 $('deleteKey').onclick = () => {
   localStorage.removeItem(KEY_STORE);
   els.keyInput.value = '';
   els.setupErr.textContent = 'この端末からキーを削除しました。';
+  render();
 };
 
 // ---------- クリップボード ----------

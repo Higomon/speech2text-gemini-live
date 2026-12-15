@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T Live">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=3">
+<link rel="manifest" href="manifest.webmanifest?v=4">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
@@ -45,6 +45,8 @@
   .pad.rec .hint .mic { color:var(--rec); }
   .pad.rec .hint.big .mic { background:var(--rec); color:#fff; box-shadow:0 4px 18px rgba(229,72,77,.35); animation:pulse 1.4s ease-in-out infinite; }
   .pad.wait .hint .mic { opacity:.45; }
+  .pad.nokey .hint .mic { background:#8e8e93 !important; box-shadow:none !important; }
+  .pad.nokey .hint #hintText { color:var(--rec); font-weight:600; text-align:center; padding:0 12px; }
   @keyframes pulse { 50% { transform:scale(1.06); } }
   #timer { font-variant-numeric:tabular-nums; }
   .controls { display:flex; gap:12px; padding:12px 0 16px; }
@@ -104,6 +106,6 @@
   iPhone / iPad では、Safari の共有ボタン →「ホーム画面に追加」で追加し、<b>ホーム画面のアイコンから開いてから</b>キーを入れてください（Safari のタブとホーム画面のアプリは、保存場所が別です）。<br>
   無料枠では、話した内容が Google のサービス改善に使われます。機密や個人情報は話さないでください。</p>
 </div>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
