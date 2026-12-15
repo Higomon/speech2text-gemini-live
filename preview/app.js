@@ -493,7 +493,13 @@ $('deleteKey').onclick = () => {
 };
 
 // ---------- 設定の書き出し・読み込み ----------
-function stamp() { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; }
+function stamp(withSeconds = false) {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const date = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  const time = `${pad(d.getHours())}${pad(d.getMinutes())}`;
+  return date + '_' + time + (withSeconds ? pad(d.getSeconds()) : '');
+}
 // 共有シート（iPhone は「"ファイル"に保存」で保存先を選べる）、使えなければダウンロード
 async function shareFile(file) {
   try {
@@ -598,17 +604,16 @@ els.clear.onclick = () => {
   els.editor.value = '';
   saveNow(); setStatus('消去しました。'); render();
 };
-$('share').onclick = async () => {
-  closeSheet();
-  try { await navigator.share({text:els.editor.value}); }
-  catch (e) { if (e.name !== 'AbortError') setStatus('共有できませんでした。', true); }
-};
-els.save.onclick = async () => {
+// AirDrop でもファイル名を指定できるよう、本文を名前付きファイルで渡す。
+function exportTranscript() {
   closeSheet();
   const text = els.editor.value;
   if (!text) return;
-  shareFile(new File([text], `文字起こし_${stamp()}.txt`, { type: 'text/plain' }));
-};
+  const name = `文字起こし_${stamp(true)}.txt`;
+  return shareFile(new File([text], name, { type: 'text/plain' }));
+}
+$('share').onclick = exportTranscript;
+els.save.onclick = exportTranscript;
 els.editor.addEventListener('input', e => {
   undoText = null;
   if (!els.editor.value && !e.isComposing) saveNow(); else autosave();
