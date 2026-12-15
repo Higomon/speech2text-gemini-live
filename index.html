@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T Live">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=9">
+<link rel="manifest" href="manifest.webmanifest?v=10">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
@@ -34,6 +34,18 @@
   #toast.show { opacity:1; transform:translate(-50%, 0); }
   #toast.err { background:var(--rec); white-space:normal; width:max-content; max-width:88vw; text-align:center; }
   #copy { white-space:nowrap; }
+  #sheet { position:fixed; inset:0; z-index:40; background:rgba(0,0,0,.35); display:flex; align-items:flex-end; justify-content:center;
+    opacity:0; pointer-events:none; transition:opacity .2s; }
+  #sheet.open { opacity:1; pointer-events:auto; }
+  .sheet-panel { width:100%; max-width:560px; padding:0 10px calc(10px + env(safe-area-inset-bottom)); transform:translateY(30px); transition:transform .2s; }
+  #sheet.open .sheet-panel { transform:none; }
+  .sheet-group { background:var(--card); border-radius:16px; overflow:hidden; margin-bottom:8px; }
+  .sheet-item { display:flex; align-items:baseline; gap:12px; width:100%; padding:16px 20px; border:0; border-top:1px solid var(--line);
+    background:var(--card); color:var(--fg); font-size:19px; font-weight:600; text-align:left; }
+  .sheet-item:first-child { border-top:0; }
+  .sheet-item.sep { border-top:6px solid var(--line); }
+  .sheet-item small { font-size:14px; font-weight:400; color:var(--sub); }
+  .sheet-cancel { width:100%; padding:16px; border:0; border-radius:16px; background:var(--card); color:var(--accent); font-size:19px; font-weight:600; }
   button.done { background:#1f9d55 !important; border-color:#1f9d55 !important; color:#fff !important; }
   .pad { flex:1; min-height:0; width:100%; display:flex; flex-direction:column; text-align:left; font:inherit; color:var(--fg);
     background:var(--card); border:2px solid transparent; border-radius:20px; padding:16px; margin:0; cursor:pointer;
@@ -126,6 +138,12 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
   </div>
 </div>
 
+<div id="sheet" aria-hidden="true">
+  <div class="sheet-panel" role="menu" aria-label="整え方を選ぶ">
+    <div class="sheet-group" id="sheetItems"></div>
+    <button class="sheet-cancel" id="sheetCancel">キャンセル</button>
+  </div>
+</div>
 <div id="setup">
   <h2>設定</h2>
   <div id="setupMsg"></div>
@@ -161,6 +179,6 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
   iPhone / iPad では、Safari の共有ボタン →「ホーム画面に追加」で追加し、<b>ホーム画面のアイコンから開いてから</b>キーを入れてください（Safari のタブとホーム画面のアプリは、保存場所が別です）。<br>
   無料枠では、話した内容が Google のサービス改善に使われます。機密や個人情報は話さないでください。</p>
 </div>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

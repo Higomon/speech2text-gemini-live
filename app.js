@@ -3,14 +3,15 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '9';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '10';        // 更新するときは index.html の ?v= と一緒に上げる
 const KEY_STORE = 's2t_gemini_api_key';
 const MODE_STORE = 's2t_mode';
 const TEXT_STORE = 's2t_text';
 const DICT_STORE = 's2t_dict';
 const EXPORT_APP = 'speech2text-live';
 const UNDO_STORE = 's2t_undo';
-const CLEAN_MODEL = 'gemini-3.5-flash-lite';   // 「整える」に使う文章モデル（速くて内容を変えにくい）
+const CLEAN_MODEL = 'gemini-3.5-flash-lite';   // 「整える」「話題別」「要点」に使う文章モデル（速い）
+const SMART_MODEL = 'gemini-3.5-flash';        // 「議事録」「メール」に使う文章モデル（少し遅いが正確）
 const CLEAN_CHUNK = 3000;                       // 長い文章は約 3,000 字ずつ整える
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const MODEL = 'models/gemini-transcribe-live-1';
@@ -318,24 +319,26 @@ function splitForClean(text) {
   return chunks;
 }
 
-async function cleanChunk(text) {
-  if (!text.trim()) return { text, kept: false };
-  const sys = CLEAN_PROMPT + (dict.vocab.length ? '\n\n辞書：' + dict.vocab.join('、') : '');
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${CLEAN_MODEL}:generateContent`, {
+async function callModel(model, sys, text) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'x-goog-api-key': getKey(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: sys + (dict.vocab.length ? '\n\n辞書（この表記を使う）：' + dict.vocab.join('、') : '') }] },
       contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { temperature: 0.2 } }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     const msg = (j.error && j.error.message) || ('HTTP ' + r.status);
-    const e = new Error(r.status === 429 ? '無料枠の上限に達しました。しばらく待ってからもう一度押してください。'
-      : /API key/i.test(msg) ? 'API キーが無効です。' : '整えられませんでした：' + msg);
-    throw e;
+    throw new Error(r.status === 429 ? '無料枠の上限に達しました。しばらく待ってからもう一度押してください。'
+      : /API key/i.test(msg) ? 'API キーが無効です。' : 'うまくいきませんでした：' + msg);
   }
-  const out = applyDict(((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [])
+  return applyDict(((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [])
     .map((p) => p.text || '').join('')).trim();
+}
+
+async function cleanChunk(text) {
+  if (!text.trim()) return { text, kept: false };
+  const out = await callModel(CLEAN_MODEL, CLEAN_PROMPT, text);
   // 長さが極端に変わったときは、内容を落とした（または足した）おそれがあるので元のまま残す
   const ratio = out.length / Math.max(1, text.trim().length);
   if (!out || ratio < 0.5 || ratio > 1.5) return { text, kept: true };
@@ -361,12 +364,62 @@ function tidyText(original) {
   }));
 }
 
+// ---------- 整え方を選ぶ ----------
+const COMMON_RULES = `入力は音声入力の文字起こしです。
+- 話していない事実・数字・名前・日付を足さない（話に出ていないことは書かない）
+- 人の呼び方（さん・様など）や固有名詞・専門用語の表記は変えない
+- 日本語と英数字の間の余計な空白は除く
+- 出力は本文だけ。前置き・説明・Markdown の記号（#、**）は使わない`;
+const STYLES = [
+  { id: 'tidy', label: '✨ 整える', sub: 'つなぎ言葉を除く' },
+  { id: 'topic', label: '📑 話題別', sub: '話題ごとに区切る', model: CLEAN_MODEL, keep: true,
+    prompt: `話題が変わるところで区切り、各まとまりの前に【話題名】という短い見出しを 1 行で付けてください。本文は「えーと」などのつなぎ言葉と言い直しを除いて句読点を整えるだけにし、要約・省略・言い換えはしないでください。まとまりの間は空行を 1 行入れてください。\n${COMMON_RULES}` },
+  { id: 'point', label: '📝 要点', sub: '箇条書きにまとめる', model: CLEAN_MODEL, sep: true,
+    prompt: `話題ごとに【話題名】の見出しを付け、その下に要点を「・」で始まる短い箇条書きにしてください。細かい言い回しは省いてよいですが、日時・場所・人・数字は残してください。話題の間は空行を 1 行入れてください。\n${COMMON_RULES}` },
+  { id: 'minutes', label: '🗂 議事録', sub: '決まったこと・やること', model: SMART_MODEL,
+    prompt: `次の 3 つの見出しで議事録の形にしてください。\n【話したこと】話題ごとに「・」の箇条書き\n【決まったこと】決定事項を「・」の箇条書き\n【やること】「・内容（担当：○○、期限：○○）」の形。担当や期限が話に出ていなければ、その部分は書かない\n当てはまるものがない見出しには「・なし」と書いてください。見出しの間は空行を 1 行入れてください。\n${COMMON_RULES}` },
+  { id: 'mail', label: '✉️ メール', sub: '丁寧な文にする', model: SMART_MODEL,
+    prompt: `この内容を伝える、丁寧で簡潔なメールの本文にしてください。宛名は「○○様」、最初に短いあいさつ、最後に「よろしくお願いいたします。」で結び、署名と件名は付けないでください。必要なら箇条書きを使ってかまいません。\n${COMMON_RULES}` },
+];
+const sheet = $('sheet');
+STYLES.forEach((st) => {
+  const b = document.createElement('button');
+  b.className = 'sheet-item' + (st.sep ? ' sep' : '');
+  b.setAttribute('role', 'menuitem');
+  b.innerHTML = `<span>${st.label}</span><small>${st.sub}</small>`;
+  b.onclick = () => { closeSheet(); runStyle(st); };
+  $('sheetItems').appendChild(b);
+});
+function openSheet() { sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false'); }
+function closeSheet() { sheet.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true'); }
+$('sheetCancel').onclick = closeSheet;
+sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
+
+// 全文を 1 回で渡す整え方（話題別・要点・議事録・メール）
+async function styleText(st, original) {
+  setStatus(`${st.label.slice(st.label.indexOf(' ') + 1)}を作っています…`);
+  const out = await callModel(st.model, st.prompt, original);
+  if (!out) throw new Error('うまくいきませんでした。もう一度押してください。');
+  if (st.keep) {   // 本文を残す整え方は、長さが極端に変わったら使わない
+    const ratio = out.length / Math.max(1, original.trim().length);
+    if (ratio < 0.6 || ratio > 1.7) throw new Error('内容が変わりすぎたため、元のままにしました。もう一度押すか「✨ 整える」を使ってください。');
+  }
+  return { text: out, kept: 0 };
+}
+
 els.tidyBtn.onclick = () => {
+  if (!els.editor.value.trim() || tidying || state !== 'idle') return;
+  if (!getKey()) { openSetup(); return; }
+  els.editor.blur();
+  openSheet();
+};
+
+function runStyle(st) {
   const original = els.editor.value;
   if (!original.trim() || tidying || state !== 'idle') return;
-  if (!getKey()) { openSetup(); return; }
+  const name = st.label.slice(st.label.indexOf(' ') + 1);
   tidying = true; render();
-  const job = tidyText(original);
+  const job = st.id === 'tidy' ? tidyText(original) : styleText(st, original);
   // 整えた文章をクリップボードへ（タップの処理の中で渡す必要がある）
   const copied = copyWhenReady(job.then((r) => r.text), true);
   job.then(async (r) => {
@@ -376,13 +429,13 @@ els.tidyBtn.onclick = () => {
     tidying = false; render();
     const ok = await copied;
     if (ok) flashCopied(true, r.text.length);
-    setStatus('整えました' + (ok ? '（コピー済み）' : '。「コピー」でコピーできます') + '。'
+    setStatus(`「${name}」にしました` + (ok ? '（コピー済み）' : '。「コピー」でコピーできます') + '。'
       + (r.kept ? `${r.kept} か所は内容が変わりすぎたため元のままです。` : '') + '「元に戻す」で戻せます。', !!r.kept);
   }).catch((e) => {
     tidying = false; render();
-    setStatus(e.message || '整えられませんでした。', true);
+    setStatus(e.message || 'うまくいきませんでした。', true);
   });
-};
+}
 els.undoBtn.onclick = () => {
   const prev = localStorage.getItem(UNDO_STORE);
   if (prev == null) return;
