@@ -9,10 +9,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T 試用版">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=1">
+<link rel="manifest" href="manifest.webmanifest?v=2">
 <link rel="apple-touch-icon" href="../icon-180.png">
 <link rel="icon" href="../icon-180.png">
-<link rel="stylesheet" href="preview.css?v=1">
+<link rel="stylesheet" href="preview.css?v=2">
 <style>
   /* 設定画面 */
   #setup { width:100%; max-width:580px; height:100%; max-height:100%; border:0; padding:0;
@@ -65,6 +65,7 @@
   <div class="meta">
     <strong id="phase" role="status">文字起こし</strong>
     <span id="count"></span><span id="timer"></span>
+    <button id="editBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-8M9 12 19 2l3 3-10 10-4 1z"/></svg><span>編集</span></button>
   </div>
   <div id="text"></div>
   <textarea id="editor" aria-label="文字起こし結果を編集" autocapitalize="off" spellcheck="false"></textarea>
@@ -80,7 +81,7 @@
 <footer>
   <div id="feedback">
     <div id="status" role="status"></div>
-    <button id="undoBtn" hidden>↶ 元に戻す</button>
+    <button id="undoBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12"/></svg>元に戻す</button>
   </div>
   <div id="meter" aria-hidden="true" hidden></div>
   <div id="actions" hidden>
@@ -94,12 +95,12 @@
   </button>
 </footer>
 <dialog id="sheet" aria-labelledby="sheetTitle">
-  <h2 id="sheetTitle"></h2>
+  <h2 id="sheetTitle" tabindex="-1" autofocus></h2>
   <div id="sheetItems"></div>
   <div id="moreItems">
-    <button class="sheet-item" id="share">共有する</button>
-    <button class="sheet-item" id="save">テキストファイルに保存</button>
-    <button class="sheet-item" id="clear">すべて消去</button>
+    <button class="sheet-item" id="share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-4 4 4-4 4 4M8 9H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-3"/></svg>共有する</button>
+    <button class="sheet-item" id="save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12m-5-5 5 5 5-5M5 10l-3 6v4q0 1 2 1h16q2 0 2-1v-4l-3-6M2 16h6l1 2h6l1-2h6"/></svg>テキストファイルに保存</button>
+    <button class="sheet-item" id="clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 2 1h8q2 0 2-1l1-14M10 10v7m4-7v7"/></svg>すべて消去</button>
   </div>
   <button id="sheetCancel">閉じる</button>
 </dialog>
@@ -136,6 +137,7 @@
         </button>
       </div>
       <h3>本文の文字サイズ</h3>
+      <div id="sizeSample">この大きさで表示</div>
       <div class="sizes" role="group" aria-label="本文の文字サイズ">
         <button data-size="19">標準</button><button data-size="23">大</button><button data-size="28">特大</button>
       </div>
@@ -189,16 +191,16 @@
       <h3>書き出し</h3>
       <div class="group">
         <label class="choice"><input type="checkbox" id="exportKey"><span>API キーも含める<small>自分の端末間で移す場合だけ選んでください。</small></span></label>
-        <button class="action" id="exportBtn">設定を書き出す</button>
+        <button class="action" id="exportBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-4 4 4-4 4 4M7 9H4v12h16V9h-3"/></svg>設定を書き出す</button>
       </div>
       <p class="note">方式・モデル・辞書を JSON ファイルにします。iPhone では共有メニューから「ファイルに保存」を選びます。</p>
       <h3>読み込み</h3>
-      <div class="group"><button class="action" id="importBtn">設定を読み込む</button></div>
+      <div class="group"><button class="action" id="importBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13m-4-4 4 4 4-4M7 9H4v12h16V9h-3"/></svg>設定を読み込む</button></div>
       <input type="file" id="importFile" accept=".json,application/json,text/plain" hidden>
       <p class="note">ファイルを選ぶと、読み込んだ設定がすぐに反映されます。</p>
     </section>
   </div>
 </dialog>
-<script src="app.js?v=1"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

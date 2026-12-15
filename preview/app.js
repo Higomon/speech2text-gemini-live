@@ -157,6 +157,7 @@ setSize(localStorage.getItem('s2t_preview_size') || '19');
 document.querySelectorAll('[data-size]').forEach(b => {
   b.onclick = () => { localStorage.setItem('s2t_preview_size', b.dataset.size); setSize(b.dataset.size); };
 });
+let editing = false;
 function render() {
   if (state !== 'idle') {
     const c = committedText(), it = interimText();
@@ -169,28 +170,34 @@ function render() {
     }
     els.text.scrollTop = els.text.scrollHeight;
   } else {
-    els.text.textContent = '';
+    if (!editing && els.text.textContent !== els.editor.value) els.text.textContent = els.editor.value;
   }
   const busy = state !== 'idle';
   const hasText = !!els.editor.value;
   const noKey = !getKey();
   const length = busy ? els.text.textContent.length : els.editor.value.length;
-  els.editor.hidden = busy || !hasText;
+  els.editor.hidden = !editing;
+  els.text.hidden = editing;
+  els.pad.classList.toggle('tappable', !editing && !tidying && state !== 'finishing');
+  $('editBtn').hidden = busy || tidying || (!hasText && !editing);
+  $('editBtn').querySelector('span').textContent = editing ? '完了' : '編集';
   els.editor.readOnly = tidying;
-  els.hint.hidden = !!length;
+  els.hint.hidden = editing || !!length;
   els.hintText.textContent = busy ? (state === 'recording' ? '話してください' : labels[state][0])
-    : noKey ? 'API キーを設定してください' : '話した内容がここに表示されます';
-  $('subHint').textContent = busy ? '' : noKey ? '設定から Gemini のキーを登録できます' : '下のボタンで録音を開始できます';
-  $('actions').hidden = busy || !hasText;
+    : noKey ? 'API キーを設定してください' : 'ここをタップして録音開始';
+  $('subHint').textContent = state === 'recording' ? 'ここをタップして停止' : busy ? '' : noKey ? '設定から Gemini のキーを登録できます' : '話した内容がここに表示されます';
+  $('actions').hidden = busy || editing || !hasText;
   $('moreBtn').disabled = tidying;
-  $('openSetup').hidden = busy || tidying;
+  $('openSetup').hidden = busy || editing || tidying;
   $('count').textContent = length ? length.toLocaleString('ja-JP') + ' 字' : '';
   $('meter').hidden = state !== 'recording';
   const [phase, label] = labels[state] || ['文字起こし', noKey ? 'API キーを設定' : hasText ? '続けて話す' : '録音を開始'];
-  if ($('phase').textContent !== phase) $('phase').textContent = phase;
+  const title = editing ? '編集中' : state === 'recording' ? '● 録音中 · タップで停止'
+    : !busy && hasText && !noKey && !tidying ? 'タップで録音再開' : phase;
+  if ($('phase').textContent !== title) $('phase').textContent = title;
   if ($('micLabel').textContent !== label) $('micLabel').textContent = label;
   els.tidyBtn.disabled = busy || tidying || !els.editor.value.trim();
-  els.undoBtn.hidden = busy || tidying || !localStorage.getItem(UNDO_STORE);
+  els.undoBtn.hidden = busy || editing || tidying || !localStorage.getItem(UNDO_STORE);
   els.micBtn.disabled = tidying || state === 'finishing';
 }
 function setStatus(msg, isErr) {
@@ -737,11 +744,18 @@ const STYLES = [
     prompt: `この内容を伝える、丁寧で簡潔なメールの本文にしてください。宛名は「○○様」、最初に短いあいさつ、最後に「よろしくお願いいたします。」で結び、署名と件名は付けないでください。必要なら箇条書きを使ってかまいません。\n${COMMON_RULES}` },
 ];
 const sheet = $('sheet');
+const styleIcons = {
+  tidy:'M10 4q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6',
+  topic:'M3 4h18v6H3zM3 14h18v6H3z',
+  point:'M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13',
+  minutes:'M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6m-6 4h6',
+  mail:'M2 5h20v14H2zM2 6l10 8L22 6'
+};
 STYLES.forEach((st) => {
   const b = document.createElement('button');
   b.className = 'sheet-item' + (st.sep ? ' sep' : '');
 
-  b.innerHTML = `<span>${st.label}</span><small>${st.sub}</small>`;
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${styleIcons[st.id]}"/></svg><span>${st.label.slice(st.label.indexOf(' ') + 1)}</span><small>${st.sub}</small>`;
   b.onclick = () => { closeSheet(); runStyle(st); };
   $('sheetItems').appendChild(b);
 });
@@ -807,6 +821,34 @@ els.undoBtn.onclick = () => {
 };
 
 // ---------- 録音の開始・停止 ----------
+$('editBtn').onclick = () => {
+  const scroll = (editing ? els.editor : els.text).scrollTop;
+  editing = !editing;
+  if (!editing) { els.editor.blur(); saveNow(); }
+  render();
+  if (editing) {
+    els.editor.focus({preventScroll:true});
+    els.editor.scrollTop = scroll;
+  } else els.text.scrollTop = scroll;
+};
+
+// タップは録音操作、ドラッグはスクロール。ボタンや編集欄の操作には干渉しない。
+let touch;
+function recordSurface(target) {
+  return target.closest('#pad, #meter') && !target.closest('button, textarea');
+}
+document.addEventListener('pointerdown', e => {
+  touch = {x:e.clientX, y:e.clientY, state, moved:!e.isPrimary || !recordSurface(e.target)};
+}, {passive:true});
+document.addEventListener('pointermove', e => {
+  if (touch && Math.hypot(e.clientX-touch.x, e.clientY-touch.y) > 10) touch.moved = true;
+}, {passive:true});
+document.addEventListener('pointercancel', () => { touch = null; });
+for (const surface of [els.pad, $('meter')]) surface.addEventListener('click', e => {
+  if (!recordSurface(e.target) || editing || tidying || sheet.open || els.setup.open) return;
+  if (e.detail && (!touch || touch.moved || touch.state !== state)) return;
+  els.micBtn.click();
+});
 let attempt = 0;
 els.micBtn.onclick = () => {
   if (state === 'recording') stop(true);
@@ -820,6 +862,7 @@ els.micBtn.onclick = () => {
 async function start() {
   const key = getKey();
   if (!key) { openSetup(); return; }
+  editing = false;
   els.editor.blur();
   base = els.editor.value;
   sessions = []; active = null; retries = [];
@@ -870,7 +913,7 @@ function stop(byUser) {
     els.editor.value = text;
     setState('idle');
     saveNow();               // idle になってから保存する（保存するのは編集欄の文章）
-    els.editor.scrollTop = els.editor.scrollHeight;
+    els.text.scrollTop = els.text.scrollHeight;
     return text;
   });
   if (byUser && (committedText() || interimText() || sessions.some(s => s.pending))) copyWhenReady(done);

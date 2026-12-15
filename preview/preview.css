@@ -80,3 +80,24 @@ body[data-state=connecting] #micBtn:before { content:"×"; font-size:2rem; }
   #hint svg, #subHint, #meter { display:none; }
   main { padding-bottom:4px; }
 }
+#sizeSample { background:var(--bg); border-radius:12px; padding:6px; margin:0 0 8px; text-align:center; line-height:1.7; font-size:max(var(--size),1.18rem); }
+#editBtn, #moreItems button, #sheetItems button, #setup #exportBtn, #setup #importBtn {
+  display:flex; align-items:center; gap:12px;
+}
+#setup #exportBtn, #setup #importBtn { justify-content:center; }
+#sheet button svg { flex:none; color:var(--accent); }
+#sheet #clear svg { color:inherit; }
+#sheetItems small { margin-left:auto; text-align:right; }
+#editBtn { color:var(--accent); font-weight:600; min-width:70px; min-height:48px; justify-content:center; gap:5px; }
+#editBtn svg { width:20px; }
+#pad.tappable, #meter { cursor:pointer; touch-action:manipulation; -webkit-user-select:none; user-select:none; }
+#pad.tappable:active { border-color:var(--accent); }
+body[data-state=recording] #pad { border-color:var(--rec); }
+.meta { flex-wrap:wrap; }
+#phase { font-size:.92rem; }
+#hintText { font-size:min(var(--size),1.45rem); }
+@media(max-width:355px) {
+  #phase { font-size:.84rem; }
+  body[data-state=recording] #count { display:none; }
+}
+#sheetTitle { outline:none; }
