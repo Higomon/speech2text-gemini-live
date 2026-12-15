@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T Live">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=7">
+<link rel="manifest" href="manifest.webmanifest?v=8">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
@@ -28,6 +28,13 @@
   .iconbtn svg { width:28px; height:28px; }
   #status { font-size:14px; color:var(--sub); min-height:20px; margin-bottom:8px; }
   #status.err { color:var(--rec); }
+  #toast { position:fixed; left:50%; top:calc(64px + env(safe-area-inset-top)); transform:translate(-50%, -16px);
+    background:#1f9d55; color:#fff; font-size:16px; font-weight:600; padding:12px 20px; border-radius:999px;
+    box-shadow:0 6px 20px rgba(0,0,0,.25); opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; z-index:50; white-space:nowrap; }
+  #toast.show { opacity:1; transform:translate(-50%, 0); }
+  #toast.err { background:var(--rec); white-space:normal; width:max-content; max-width:88vw; text-align:center; }
+  #copy { white-space:nowrap; }
+  button.done { background:#1f9d55 !important; border-color:#1f9d55 !important; color:#fff !important; }
   .pad { flex:1; min-height:0; width:100%; display:flex; flex-direction:column; text-align:left; font:inherit; color:var(--fg);
     background:var(--card); border:2px solid transparent; border-radius:20px; padding:16px; margin:0; cursor:pointer;
     -webkit-user-select:none; user-select:none; touch-action:manipulation; }
@@ -95,6 +102,7 @@
   <button class="iconbtn" id="openSetup" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 </header>
 <div id="status"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="pad" class="pad" role="button" aria-label="タップして話す">
   <div id="text"></div>
   <textarea id="editor" aria-label="文字起こし結果（編集できます）" autocapitalize="off" spellcheck="false"></textarea>
@@ -148,6 +156,6 @@
   iPhone / iPad では、Safari の共有ボタン →「ホーム画面に追加」で追加し、<b>ホーム画面のアイコンから開いてから</b>キーを入れてください（Safari のタブとホーム画面のアプリは、保存場所が別です）。<br>
   無料枠では、話した内容が Google のサービス改善に使われます。機密や個人情報は話さないでください。</p>
 </div>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

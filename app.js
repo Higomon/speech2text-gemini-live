@@ -3,7 +3,7 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '7';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '8';        // 更新するときは index.html の ?v= と一緒に上げる
 const KEY_STORE = 's2t_gemini_api_key';
 const MODE_STORE = 's2t_mode';
 const TEXT_STORE = 's2t_text';
@@ -227,9 +227,36 @@ els.importFile.onchange = async () => {
 };
 
 // ---------- コピー・保存・クリア ----------
+// コピーできたことが一目でわかるように、緑のお知らせを出し、コピーボタンを「✓ コピー済み」にする
+let toastTimer = 0;
+function flashCopied(ok, n) {
+  const t = $('toast');
+  t.textContent = ok ? `✓ クリップボードにコピーしました（${n} 字）` : 'コピーできませんでした。文字を長押しして選び、コピーしてください。';
+  t.className = ok ? 'show' : 'show err';
+  els.copy.classList.toggle('done', ok);
+  els.copy.textContent = ok ? '✓ 完了' : 'コピー';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ok ? '' : 'err'; els.copy.classList.remove('done'); els.copy.textContent = 'コピー'; }, ok ? 2200 : 4000);
+}
+// 古い方法（画面に出さない入力欄を選択してコピー）。navigator.clipboard が使えないときの予備
+function execCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;';
+  document.body.appendChild(ta);
+  const r = document.createRange(); r.selectNodeContents(ta);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  ta.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  sel.removeAllRanges(); ta.remove();
+  return ok;
+}
+// タップの処理の中で呼ぶ
 async function copyNow(text) {
-  try { await navigator.clipboard.writeText(text); setStatus('コピーしました。'); return true; }
-  catch (e) { setStatus('コピーできませんでした。文字を長押しして選択し、コピーしてください。', true); return false; }
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = execCopy(text); }
+  flashCopied(ok, text.length);
+  return ok;
 }
 // タップの処理の中で同期的に呼ぶ（iOS は、後で届く文章を Promise で渡す形なら許可する）
 // 戻り値はコピーできたかどうか（true / false）。quiet のときは表示を変えない
@@ -242,13 +269,14 @@ function copyWhenReady(textPromise, quiet) {
     } catch (e) { p = null; }
   }
   if (!p) p = textPromise.then((t) => t ? navigator.clipboard.writeText(t).then(() => true, () => false) : false, () => false);
-  if (!quiet) p.then((ok) => {
-    if (ok) setStatus(els.editor.value ? 'コピーしました。文字は編集もできます。' : '');
+  if (!quiet) Promise.all([p, textPromise.catch(() => '')]).then(([ok, t]) => {
+    if (ok) { flashCopied(true, (t || '').length); setStatus('文字は編集もできます。'); }
     else setStatus('自動コピーできませんでした。「コピー」を押してください。', true);
   });
   return p;
 }
 els.copy.onclick = () => { if (els.editor.value) copyNow(els.editor.value); };
+els.copy.addEventListener('pointerdown', (e) => e.preventDefault());   // 編集中にキーボードの選択を崩さない
 els.clear.onclick = () => {
   if (els.editor.value.length > 200 && !confirm('文字をすべて消しますか？')) return;
   els.editor.value = ''; localStorage.removeItem(UNDO_STORE); saveNow(); setStatus(''); render();
@@ -347,6 +375,7 @@ els.tidyBtn.onclick = () => {
     saveNow();
     tidying = false; render();
     const ok = await copied;
+    if (ok) flashCopied(true, r.text.length);
     setStatus('整えました' + (ok ? '（コピー済み）' : '。「コピー」でコピーできます') + '。'
       + (r.kept ? `${r.kept} か所は内容が変わりすぎたため元のままです。` : '') + '「元に戻す」で戻せます。', !!r.kept);
   }).catch((e) => {
