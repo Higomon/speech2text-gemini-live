@@ -1,12 +1,17 @@
 :root {
   color-scheme:light dark;
-  --controls:#000; --bg:#fff; --card:#f3f5fa; --fg:#151e36; --sub:#515d75; --line:#d7ddea;
-  --accent:#294dcc; --rec:#b12036; --tintBg:#e9efff; --size:19px;
+  --live:#d53745; --controls:#000; --bg:#fff; --card:#f2f2f7; --fg:#171719; --sub:#606065; --line:#d5d5da;
+  --accent:#065bc5; --rec:#b4192d; --tintBg:#e4efff; --size:19px;
+  --shade:#12121a66; --success:#167441; --purple:#7350c6; --teal:#087976;
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;
   color:var(--fg); background:var(--card);
 }
 @media(prefers-color-scheme:dark) {
-  :root { --controls:#fff; --bg:#1c2332; --card:#0e1320; --fg:#f3f5ff; --sub:#bec8df; --line:#424d65; --accent:#aec3ff; --rec:#ffabb4; --tintBg:#24365e; }
+  :root {
+    --controls:#fff; --bg:#1c1c1e; --card:#000; --fg:#f5f5f7; --sub:#b9b9bf; --line:#464649;
+    --accent:#75baff; --rec:#ff9299; --tintBg:#152c45; --shade:#000a;
+    --success:#64da90; --purple:#c6a6ff; --teal:#6adbd6;
+  }
 }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 [hidden], #status:empty, #timer:empty, #text:empty { display:none !important; }
@@ -20,7 +25,7 @@ button svg { width:23px; height:23px; fill:none; stroke:currentColor; stroke-wid
 header, h1, #openSetup, .meta, #feedback, footer button, .sizes { display:flex; align-items:center; gap:8px; }
 header { justify-content:space-between; min-height:64px; }
 h1 { font-size:1.26rem; letter-spacing:-.035em; margin:0; }
-h1 span { color:var(--rec); background:color-mix(in srgb, var(--rec) 8%, transparent); border-radius:7px; font-size:.77rem; padding:4px 7px; letter-spacing:0; }
+h1 span { color:var(--live); }
 #openSetup { color:var(--controls); font-weight:600; justify-content:center; min-height:48px; min-width:76px; }
 main { background:var(--bg); border:1px solid var(--line); border-radius:22px; padding:0 17px 14px; display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden; }
 .meta { min-height:52px; color:var(--sub); font-size:.94rem; border-bottom:1px solid var(--line); margin-bottom:12px; }
@@ -59,7 +64,7 @@ body[data-state=recording] :is(#phase,#micBtn) { color:var(--rec); }
 #meter { display:flex; height:52px; gap:4px; align-items:center; justify-content:center; padding-top:10px; color:var(--rec); }
 #meter i { width:4px; border-radius:3px; background:currentColor; height:4px; }
 #sheet { margin:auto auto 0; width:100%; max-width:600px; border:0; border-radius:24px 24px 0 0; padding:16px 16px max(16px,env(safe-area-inset-bottom)); background:var(--card); color:var(--fg); }
-#sheet::backdrop { background:#0a102566; }
+#sheet::backdrop { background:var(--shade); }
 #sheet h2 { text-align:center; margin:0 0 14px; font-size:1rem; }
 #sheetItems, #moreItems { background:var(--bg); border-radius:16px; }
 #sheet button { width:100%; min-height:58px; font-size:1.08rem; font-weight:600; }
@@ -121,3 +126,58 @@ body.keyboard { padding-bottom:4px; }
 #learnMessage { flex:1; font-size:.9rem; line-height:1.5; padding:6px 0; overflow-wrap:anywhere; max-height:15dvh; overflow:auto; }
 #learnNotice button { flex:none; color:var(--accent); min-height:48px; padding:0 8px; }
 #dismissLearn { min-width:44px; font-size:1.35rem; }
+
+/* iPad と幅の広いウィンドウ。分割表示時には実際の表示幅で切り替える。 */
+@media (min-width:740px) and (min-height:540px) {
+  body {
+    --gutter:clamp(28px,4vw,60px);
+    max-width:1440px;
+    padding-inline:max(var(--gutter),env(safe-area-inset-left)) max(var(--gutter),env(safe-area-inset-right));
+    padding-bottom:max(28px,env(safe-area-inset-bottom));
+  }
+  header { min-height:clamp(84px,9dvh,108px); padding-inline:4px; }
+  h1 { font-size:1.65rem; }
+  #openSetup { font-size:1.1rem; gap:10px; }
+  #openSetup svg { width:26px; height:26px; }
+  main { border-radius:28px; padding:0 32px 20px; }
+  .meta { min-height:68px; margin-bottom:20px; }
+  #phase, #count, #status { font-size:1.02rem; }
+  #editor, #text, #sizeSample { font-size:max(calc(var(--size) + 2px),1.25rem); line-height:1.8; }
+  #micBtn.empty svg { width:clamp(112px,14vmin,144px); height:clamp(112px,14vmin,144px); padding:clamp(24px,3vmin,32px); }
+  #micBtn.empty .micAction { gap:26px; }
+  #micBtn.empty { font-size:1.55rem; }
+  #actions { margin-top:16px; grid-template-columns:1fr 1fr 84px; gap:16px; }
+  #actions button { min-height:64px; font-size:1.1rem; gap:12px; }
+  #sheet { margin:auto; padding:22px; max-width:480px; border-radius:24px; }
+  #sheet h2 { font-size:1.1rem; }
+  #setup .setupBar { padding:10px 20px; }
+  #setup #setupBody { padding:22px 26px; }
+  #setup .entry { min-height:70px; }
+  #setup h2 { font-size:19px; }
+  #setup .navLeft { font-size:16px; }
+}
+@media (min-width:1000px) and (min-aspect-ratio:6/5) and (min-height:540px) {
+  #pad:has(#micBtn:not(.empty):not([hidden])):not(.editing) {
+    display:grid; grid-template-columns:minmax(0,1fr) clamp(255px,25vw,350px);
+    grid-template-rows:auto minmax(0,1fr); padding:0;
+  }
+  #pad:not(.editing):has(#micBtn:not(.empty):not([hidden])) .meta {
+    grid-area:1/1; margin-inline:32px;
+  }
+  #pad:not(.editing):has(#micBtn:not(.empty):not([hidden])) :is(#text,#editor) {
+    grid-area:2/1; height:auto !important; width:auto; min-width:0; margin:0 32px 26px;
+  }
+  #pad:not(.editing) #micBtn:not(.empty) {
+    grid-area:1/2/3/3; height:100%; margin:0; padding:22px 12px;
+    border:0; border-left:1px solid var(--line); justify-content:center; gap:20px;
+    background:color-mix(in srgb,currentColor 5%,var(--bg)); font-size:1.22rem;
+  }
+  #pad:not(.editing) #micBtn:not(.empty):active { background:var(--tintBg); }
+  #micBtn:not(.empty) .micAction { flex-direction:column; gap:18px; }
+  #micBtn:not(.empty) .micAction svg { width:84px; height:84px; padding:20px; border-radius:50%; background:var(--accent); color:var(--bg); }
+  body[data-state=recording] #micBtn:not(.empty) .micAction svg { background:var(--rec); }
+  #meter { order:1; }
+  #pad.editing { padding-inline:6vw; }
+  #pad.editing #micBtn .micAction { flex-direction:row; gap:8px; }
+  #pad.editing #micBtn .micAction svg { width:24px; height:24px; padding:0; background:none; color:inherit; }
+}
