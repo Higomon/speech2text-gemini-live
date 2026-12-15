@@ -1,4 +1,4 @@
-https://higomon.github.io/speech2text-gemini-live/
+## [文字起こしアプリを開く](https://higomon.github.io/speech2text-gemini-live/)
 
 iPhone・iPadで、話した言葉をその場で文字にします。
 
@@ -6,8 +6,8 @@ iPhone・iPadで、話した言葉をその場で文字にします。
 
 ## 初回の設定
 
-1. Safariで上のURLを開き、「共有」→「ホーム画面に追加」を選びます。
-2. [Google AI Studio](https://aistudio.google.com/apikey) でAPIキーを作成し、コピーします。
+1. Safariで上の「文字起こしアプリを開く」をタップし、「共有」→「ホーム画面に追加」を選びます。
+2. [APIキーの取得ページ（Google AI Studio）](https://aistudio.google.com/apikey)でキーを作成し、コピーします。
 3. ホーム画面からアプリを開き、「設定」→「Gemini API キー」に貼り付けます。
 4. 左上の「設定」→「音声入力」で戻ります。
 
