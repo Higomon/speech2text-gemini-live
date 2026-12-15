@@ -26,8 +26,9 @@ let mode = 'VERBATIM';
 let t0 = 0, timerId = null;
 
 // 音声処理の部品はページを開いた時点で読み込んでおき、押した直後から音を拾えるようにする
-let workletUrl = 'pcm-worklet.js';
-fetch('pcm-worklet.js').then((r) => r.ok ? r.text() : Promise.reject())
+const VERSION = '3';        // 更新するときは index.html の ?v= と一緒に上げる
+let workletUrl = 'pcm-worklet.js?v=' + VERSION;
+fetch(workletUrl).then((r) => r.ok ? r.text() : Promise.reject())
   .then((code) => { workletUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' })); })
   .catch(() => {});
 
