@@ -11,7 +11,7 @@ const FINAL_WAIT_MS = 3000;   // 停止後に確定文を待つ上限
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  text: $('text'), status: $('status'), mic: $('mic'), copy: $('copy'), clear: $('clear'), timer: $('timer'),
+  text: $('text'), status: $('status'), pad: $('pad'), hint: $('hint'), hintText: $('hintText'), copy: $('copy'), clear: $('clear'), timer: $('timer'),
   setup: $('setup'), keyInput: $('keyInput'), showKey: $('showKey'), setupErr: $('setupErr'),
 };
 
@@ -37,16 +37,11 @@ function tidy(s) {
   return (s || '').replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1');
 }
 function currentText() { return tidy(committed + (interim ? ' ' + interim.trim() : '')).trim(); }
+let changedAt = 0;          // 状態が変わった時刻（続けてのタップを無視するため）
 function render() {
-  const has = committed || interim;
+  const has = !!(committed || interim);
   if (!has) {
-    if (state === 'idle') {
-      els.text.innerHTML = '<span class="placeholder">下のボタンを押して話してください。話している間、ここに文字が流れます。止めると文字が自動でコピーされます。</span>';
-    } else {
-      els.text.innerHTML = state === 'connecting'
-        ? '<span class="placeholder">準備中…「止める」が出たら話してください。</span>'
-        : '<span class="placeholder">聞き取り中…</span>';
-    }
+    els.text.textContent = '';
   } else {
     els.text.textContent = committed;
     if (interim) {
@@ -58,6 +53,13 @@ function render() {
     }
     els.text.scrollTop = els.text.scrollHeight;
   }
+  // 文字が無いときは大きなマイクを中央に、あるときは下に小さく出す
+  els.hint.classList.toggle('big', !has);
+  els.hintText.textContent =
+    state === 'connecting' ? '準備中…' :
+    state === 'recording' ? (has ? 'タップで止める' : '話してください（タップで止める）') :
+    state === 'finishing' ? '仕上げ中…' :
+    (has ? 'タップで新しく話す' : 'タップして話す');
   const busy = state !== 'idle';
   els.copy.disabled = busy || !committed;
   els.clear.disabled = busy || !committed;
@@ -65,10 +67,10 @@ function render() {
 function setStatus(msg, isErr) { els.status.textContent = msg || ''; els.status.className = isErr ? 'err' : ''; }
 function setState(s) {
   state = s;
-  const m = els.mic;
-  m.classList.toggle('rec', s === 'recording');
-  m.disabled = s === 'connecting' || s === 'finishing';
-  m.textContent = s === 'recording' ? '止める' : s === 'connecting' ? '接続中' : s === 'finishing' ? '仕上げ中' : '話す';
+  changedAt = Date.now();
+  els.pad.classList.toggle('rec', s === 'recording');
+  els.pad.classList.toggle('wait', s === 'connecting' || s === 'finishing');
+  els.pad.setAttribute('aria-label', s === 'recording' ? 'タップで止める' : 'タップして話す');
   render();
 }
 
@@ -121,7 +123,8 @@ els.copy.onclick = () => { if (committed) copyNow(committed); };
 els.clear.onclick = () => { committed = ''; interim = ''; setStatus(''); render(); };
 
 // ---------- 録音と接続 ----------
-els.mic.onclick = () => {
+els.pad.onclick = () => {
+  if (Date.now() - changedAt < 700) return;   // 続けてのタップで、すぐ止まらないようにする
   if (state === 'idle') start();
   else if (state === 'recording') stop(true);
 };
@@ -257,7 +260,7 @@ function startTimer() {
   t0 = Date.now();
   const tick = () => {
     const s = Math.floor((Date.now() - t0) / 1000);
-    els.timer.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' / 9:30';
+    els.timer.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
     if (s >= MAX_SEC) stop(false);
   };
   tick();

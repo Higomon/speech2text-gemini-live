@@ -24,23 +24,32 @@
   header { display:flex; align-items:center; justify-content:space-between; padding:12px 0 8px; }
   h1 { font-size:20px; margin:0; font-weight:700; }
   h1 .live { color:var(--rec); }
-  .iconbtn { background:none; border:0; color:var(--accent); font-size:16px; padding:8px; }
+  .iconbtn { background:none; border:0; color:var(--accent); padding:6px; width:44px; height:44px; }
+  .iconbtn svg { width:28px; height:28px; }
   #status { font-size:14px; color:var(--sub); min-height:20px; margin-bottom:8px; }
   #status.err { color:var(--rec); }
-  #text { flex:1; overflow-y:auto; background:var(--card); border-radius:14px; padding:14px;
-    font-size:19px; line-height:1.6; white-space:pre-wrap; word-break:break-word; -webkit-user-select:text; user-select:text; }
+  .pad { flex:1; min-height:0; width:100%; display:flex; flex-direction:column; text-align:left; font:inherit; color:var(--fg);
+    background:var(--card); border:2px solid transparent; border-radius:20px; padding:16px; margin:0; cursor:pointer;
+    -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+  .pad:active { filter:brightness(.97); }
+  .pad.rec { border-color:var(--rec); animation:ring 1.6s ease-in-out infinite; }
+  @keyframes ring { 50% { box-shadow:0 0 0 6px rgba(229,72,77,.15); } }
+  #text { flex:1; overflow-y:auto; font-size:19px; line-height:1.6; white-space:pre-wrap; word-break:break-word; }
+  #text:empty { display:none; }
   #text .interim { color:var(--sub); }
-  #text .placeholder { color:var(--sub); font-size:16px; }
-  .controls { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 0 20px; }
-  .side { flex:1; height:48px; border-radius:24px; border:1px solid var(--line); background:var(--bg);
-    color:var(--fg); font-size:16px; }
+  .hint { display:flex; align-items:center; justify-content:center; gap:10px; color:var(--sub); font-size:15px; padding-top:10px; }
+  .hint .mic { width:30px; height:30px; color:var(--accent); flex:none; }
+  .hint.big { flex:1; flex-direction:column; gap:18px; font-size:18px; padding:0; }
+  .hint.big .mic { width:120px; height:120px; padding:26px; border-radius:50%; background:var(--accent); color:#fff;
+    box-shadow:0 4px 18px rgba(26,115,232,.3); }
+  .pad.rec .hint .mic { color:var(--rec); }
+  .pad.rec .hint.big .mic { background:var(--rec); color:#fff; box-shadow:0 4px 18px rgba(229,72,77,.35); animation:pulse 1.4s ease-in-out infinite; }
+  .pad.wait .hint .mic { opacity:.45; }
+  @keyframes pulse { 50% { transform:scale(1.06); } }
+  #timer { font-variant-numeric:tabular-nums; }
+  .controls { display:flex; gap:12px; padding:12px 0 16px; }
+  .side { flex:1; height:46px; border-radius:23px; border:1px solid var(--line); background:var(--bg); color:var(--fg); font-size:16px; }
   .side:disabled { opacity:.35; }
-  #mic { width:84px; height:84px; border-radius:50%; border:0; background:var(--accent); color:#fff;
-    font-size:15px; font-weight:700; flex:none; box-shadow:0 2px 10px rgba(0,0,0,.15); }
-  #mic.rec { background:var(--rec); animation:pulse 1.4s ease-in-out infinite; }
-  #mic:disabled { opacity:.5; animation:none; }
-  @keyframes pulse { 50% { box-shadow:0 0 0 12px rgba(229,72,77,.18); } }
-  #timer { text-align:center; font-variant-numeric:tabular-nums; color:var(--sub); font-size:13px; height:16px; }
   /* 設定画面 */
   #setup { position:fixed; inset:0; background:var(--bg); padding: calc(env(safe-area-inset-top) + 20px) 20px 20px;
     overflow-y:auto; display:none; }
@@ -64,16 +73,17 @@
 <body>
 <header>
   <h1>Speech2Text <span class="live">Live</span></h1>
-  <button class="iconbtn" id="openSetup" aria-label="設定">設定</button>
+  <button class="iconbtn" id="openSetup" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
 </header>
 <div id="status"></div>
-<div id="text"><span class="placeholder">下のボタンを押して話してください。話している間、ここに文字が流れます。止めると文字が自動でコピーされます。</span></div>
+<button id="pad" class="pad" aria-label="タップして話す">
+  <div id="text"></div>
+  <div id="hint" class="hint big"><svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/></svg><span id="hintText">タップして話す</span><span id="timer"></span></div>
+</button>
 <div class="controls">
   <button class="side" id="clear" disabled>クリア</button>
-  <button id="mic">話す</button>
   <button class="side" id="copy" disabled>コピー</button>
 </div>
-<div id="timer"></div>
 
 <div id="setup">
   <h2>設定</h2>
