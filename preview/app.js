@@ -158,6 +158,16 @@ document.querySelectorAll('[data-size]').forEach(b => {
   b.onclick = () => { localStorage.setItem('s2t_preview_size', b.dataset.size); setSize(b.dataset.size); };
 });
 let editing = false;
+// 本文は行数に合わせ、下に残った空間を録音再開に使う。長文は本文内でスクロールする。
+function fitTranscript() {
+  const field = els.editor;
+  if (editing || field.hidden) return;
+  const top = field.scrollTop;
+  field.style.height = '0px';
+  field.style.height = field.scrollHeight + 'px';
+  field.scrollTop = top;
+}
+new ResizeObserver(fitTranscript).observe(els.pad);
 function render() {
   if (state !== 'idle') {
     const c = committedText(), it = interimText();
@@ -170,19 +180,21 @@ function render() {
     }
     els.text.scrollTop = els.text.scrollHeight;
   } else {
-    if (!editing && els.text.textContent !== els.editor.value) els.text.textContent = els.editor.value;
+    els.text.textContent = '';
   }
   const busy = state !== 'idle';
   const hasText = !!els.editor.value;
   const noKey = !getKey();
   const length = busy ? els.text.textContent.length : els.editor.value.length;
-  els.editor.hidden = !editing;
-  els.text.hidden = editing;
+  els.editor.hidden = busy || (!hasText && !editing);
+  els.text.hidden = !busy;
+  els.pad.classList.toggle('review', !busy && hasText && !editing);
+  els.pad.classList.toggle('editing', editing);
   els.pad.classList.toggle('tappable', !editing && !tidying && state !== 'finishing');
   $('editBtn').hidden = busy || tidying || (!hasText && !editing);
   $('editBtn').querySelector('span').textContent = editing ? '完了' : '編集';
   els.editor.readOnly = tidying;
-  els.micBtn.hidden = editing || tidying || state === 'finishing';
+  els.micBtn.hidden = tidying || state === 'finishing' || (editing && !hasText);
   els.micBtn.classList.toggle('empty', !busy && !hasText);
   $('actions').hidden = busy || editing || !hasText;
   $('moreBtn').disabled = tidying;
@@ -196,6 +208,7 @@ function render() {
   els.tidyBtn.disabled = busy || tidying || !els.editor.value.trim();
   els.undoBtn.hidden = busy || editing || tidying || undoText === null;
   els.micBtn.disabled = tidying || state === 'finishing';
+  fitTranscript();
 }
 function setStatus(msg, isErr) {
   els.status.textContent = msg || '';
@@ -635,7 +648,13 @@ function fitEditor() {
   document.body.style.height = view.height + 'px';
 }
 window.visualViewport?.addEventListener('resize', fitEditor);
-els.editor.addEventListener('focus', fitEditor);
+els.editor.addEventListener('focus', () => {
+  if (!editing && !tidying && state === 'idle') {
+    editing = true;
+    render();
+  }
+  fitEditor();
+});
 els.editor.addEventListener('blur', fitEditor);
 
 // ---------- 整える（文章モデルで、つなぎ言葉・言い直し・句読点を整える） ----------
@@ -829,17 +848,17 @@ els.undoBtn.onclick = () => {
 
 // ---------- 録音の開始・停止 ----------
 $('editBtn').onclick = () => {
-  const scroll = (editing ? els.editor : els.text).scrollTop;
-  editing = !editing;
-  if (!editing) { els.editor.blur(); saveNow(); }
-  render();
-  if (editing) {
+  if (!editing) {
     els.editor.focus({preventScroll:true});
-    els.editor.scrollTop = scroll;
-  } else els.text.scrollTop = scroll;
+    return;
+  }
+  editing = false;
+  els.editor.blur();
+  saveNow();
+  render();
 };
 
-// タップは録音操作、ドラッグはスクロール。ボタンや編集欄の操作には干渉しない。
+// 停止後は本文のタップとドラッグを標準の編集欄に任せる。
 let touch;
 function recordSurface(target) {
   return target.closest('#pad') && !target.closest('#editBtn, textarea');
@@ -853,7 +872,8 @@ document.addEventListener('pointermove', e => {
 document.addEventListener('pointercancel', () => { touch = null; });
 let attempt = 0;
 els.pad.addEventListener('click', e => {
-  if (!recordSurface(e.target) || editing || tidying || sheet.open || els.setup.open) return;
+  if (!recordSurface(e.target) || tidying || sheet.open || els.setup.open) return;
+  if (state === 'idle' && (editing || els.editor.value) && !e.target.closest('#micBtn')) return;
   if (e.detail && (!touch || touch.moved || touch.state !== state)) return;
 
   if (state === 'recording') stop(true);
@@ -867,6 +887,7 @@ els.pad.addEventListener('click', e => {
 async function start() {
   const key = getKey();
   if (!key) { openSetup(); return; }
+  if (editing) saveNow();
   editing = false;
   els.editor.blur();
   base = els.editor.value;
@@ -918,7 +939,7 @@ function stop(byUser) {
     els.editor.value = text;
     setState('idle');
     saveNow();               // idle になってから保存する（保存するのは編集欄の文章）
-    els.text.scrollTop = els.text.scrollHeight;
+    els.editor.scrollTop = els.editor.scrollHeight;
     return text;
   });
   if (byUser && (committedText() || interimText() || sessions.some(s => s.pending))) copyWhenReady(done);

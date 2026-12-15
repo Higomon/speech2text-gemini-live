@@ -96,3 +96,13 @@ body[data-state=recording] #pad { border-color:var(--rec); }
   body[data-state=recording] #count { display:none; }
 }
 #sheetTitle { outline:none; }
+
+#pad.review { cursor:default; }
+#pad.review #editor { flex:0 1 auto; }
+#editor { margin:0; -webkit-user-select:text; user-select:text; cursor:text; }
+#pad.review #micBtn, #pad.editing #micBtn {
+  min-height:56px; margin-top:10px; border-top:1px solid var(--line); justify-content:flex-end; padding-bottom:10px;
+}
+#pad.review #micBtn { flex:1 0 56px; }
+#pad.editing #micBtn { flex:none; }
+#pad.review #micBtn:active { background:var(--tintBg); }
