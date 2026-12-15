@@ -43,8 +43,9 @@ async function pickLiveAlternative() {
 const CLEAN_CHUNK = 3000;                       // 長い文章は約 3,000 字ずつ整える
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const params = new URLSearchParams(location.search);
-// 比較用リンクでのみ補正を外す。通常の設定には保存しない。
-const rawMic = params.get('mic') === 'raw';
+// Androidでは補正を重ねると声が小さくなる端末がある。音量表示は診断時のみ。
+const micTest = params.get('mic') === 'raw';
+const rawMic = micTest || navigator.userAgentData?.platform === 'Android' || /Android/i.test(navigator.userAgent);
 let rawLast = 0, rawPeak = 0;
 const ROTATE_SEC = Math.max(15, Number(params.get('rot')) || 540); // 接続を切り替える間隔（テスト用に ?rot= で短くできる）
 const FINAL_WAIT_MS = 3000;   // 停止・切り替えの後に確定文を待つ上限
@@ -148,7 +149,7 @@ function meter(buf) {
   const samples = new Int16Array(buf);
   let power = 0;
   for (const x of samples) power += (x / 32768) ** 2;
-  if (rawMic) {
+  if (micTest) {
     rawLast = Date.now();
     rawPeak = Math.max(rawPeak, power / samples.length);
   }
@@ -275,7 +276,7 @@ function render() {
   $('reviewCount').textContent = $('count').textContent;
   $('meter').hidden = state !== 'recording';
   const [phase, label] = labels[state] || ['文字起こし', noKey ? 'API キーを設定' : hasText ? 'タップで録音再開' : 'タップで録音開始'];
-  const title = rawMic ? phase + '・マイクテスト' : phase;
+  const title = micTest ? phase + '・マイクテスト' : phase;
   if ($('phase').textContent !== title) $('phase').textContent = title;
   if ($('micLabel').textContent !== label) $('micLabel').textContent = label;
   els.tidyBtn.disabled = busy || tidying || !els.editor.value.trim();
@@ -1244,7 +1245,7 @@ function startTimer() {
   rawPeak = 0;
   const tick = () => {
     keepAwake();
-    if (rawMic) {
+    if (micTest) {
       $('inputLevel').textContent = Date.now() - rawLast > 1200 ? '入力停止'
         : rawPeak ? Math.round(10 * Math.log10(rawPeak)) + ' dBFS' : '無音';
       rawPeak = 0;
