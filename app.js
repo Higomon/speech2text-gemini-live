@@ -1045,6 +1045,7 @@ async function start() {
   setStatus('');
   const id = ++attempt;
   setState('connecting');
+  keepAwake();
   try {
     // AudioContext はタップの処理の中で作る（iOS の制約）
     ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1062,6 +1063,7 @@ async function start() {
     ctx.createMediaStreamSource(stream).connect(node);
   } catch (e) {
     if (id !== attempt) return;
+    releaseAwake();
     cleanupAudio();
     setState('idle');
     setStatus(e && e.name === 'NotAllowedError' ? 'マイクの使用が許可されていません。設定でマイクを許可してください。' : 'マイクを開始できませんでした：' + (e && e.message || e), true);
@@ -1118,7 +1120,7 @@ function openSession(key, onReady) {
       s.ready = true;
       s.queue.forEach((q) => ws.send(q)); s.queue = [];
       sessionStart = Date.now();
-      if (state === 'connecting') { setState('recording'); startTimer(); keepAwake(); }
+      if (state === 'connecting') { setState('recording'); startTimer(); }
       if (onReady) onReady(s);
       return;
     }
@@ -1232,6 +1234,7 @@ function cleanupAudio() {
 function startTimer() {
   t0 = Date.now();
   const tick = () => {
+    keepAwake();
     const sec = Math.floor((Date.now() - t0) / 1000);
     const h = Math.floor(sec / 3600), mm = Math.floor(sec / 60) % 60, ss = sec % 60;
     els.timer.textContent = (h ? h + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0');
@@ -1241,8 +1244,48 @@ function startTimer() {
   timerId = setInterval(tick, 500);
 }
 function stopTimer() { clearInterval(timerId); timerId = null; els.timer.textContent = ''; rotating = false; }
-async function keepAwake() { try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
-function releaseAwake() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
+// OSによる解除と取得失敗を録音タイマーで再確認。停止後に届いたロックはすぐ返す。
+let wakePending = false, wakeRetryAt = 0;
+const wakeWarning = $('wakeWarning');
+async function keepAwake() {
+  if (document.hidden || (state !== 'connecting' && state !== 'recording')) return;
+  if (wakePending || (wakeLock && !wakeLock.released) || performance.now() < wakeRetryAt) return;
+  if (!navigator.wakeLock) { wakeWarning.hidden = false; return; }
+  const id = attempt;
+  wakePending = true;
+  wakeRetryAt = performance.now() + 2000;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (id !== attempt || document.hidden || state === 'idle') {
+      await lock.release();
+      return;
+    }
+    if (lock.released) { wakeWarning.hidden = false; return; }
+    wakeLock = lock;
+    wakeWarning.hidden = true;
+    lock.addEventListener('release', () => {
+      if (wakeLock !== lock) return;
+      wakeLock = null;
+      wakeWarning.hidden = false;
+      keepAwake();
+    }, {once:true});
+  } catch {
+    if (id === attempt && state !== 'idle') {
+      wakeWarning.hidden = false;
+      wakeRetryAt = performance.now() + 5000;
+    }
+  } finally {
+    if (id === attempt) wakePending = false;
+  }
+}
+function releaseAwake() {
+  const lock = wakeLock;
+  wakeLock = null;
+  wakePending = false;
+  wakeRetryAt = 0;
+  wakeWarning.hidden = true;
+  if (lock) lock.release().catch(() => {});
+}
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && (state === 'recording' || state === 'connecting')) stop(false);
   else if (!document.hidden && state === 'recording') keepAwake();
