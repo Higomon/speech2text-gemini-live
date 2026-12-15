@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T Live">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=10">
+<link rel="manifest" href="manifest.webmanifest?v=11">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
@@ -107,6 +107,11 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
     font-size:15px; margin-top:10px; }
   #setupErr { color:var(--rec); font-size:14px; min-height:20px; }
   #setupMsg { color:var(--accent); font-size:14px; }
+  .mlabel { display:block; font-size:14px; color:var(--sub); margin:10px 0 4px; }
+  .msel { width:100%; font:inherit; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--line);
+    background:var(--card); color:var(--fg); -webkit-appearance:none; appearance:none; }
+  .mstat { font-size:13px; min-height:18px; margin-top:4px; color:var(--sub); }
+  .mstat.ok { color:#1f9d55; } .mstat.ng { color:var(--rec); }
   #dictInput { width:100%; font:inherit; font-size:16px; line-height:1.5; padding:10px 12px; border-radius:10px;
     border:1px solid var(--line); background:var(--card); color:var(--fg); resize:vertical; }
   fieldset { border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:18px 0 0; }
@@ -158,6 +163,16 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
     <p class="note">整形ありは、話していない言葉を補ったり、文の順番を入れ替えたりすることがあります。送る前に必ず読み返してください。</p>
   </fieldset>
   <fieldset>
+    <legend>モデル</legend>
+    <p class="note">ふつうは「おまかせ」のままで大丈夫です。一覧はこのキーで使えるモデルを Google から取得しています。選ぶと、無料枠で使えるかをその場で確かめます。</p>
+    <label class="mlabel" for="mLive">文字起こし</label>
+    <select id="mLive" class="msel" data-slot="live"></select><div class="mstat" id="mLiveStat"></div>
+    <label class="mlabel" for="mFast">整える・話題別・要点（速さ重視）</label>
+    <select id="mFast" class="msel" data-slot="fast"></select><div class="mstat" id="mFastStat"></div>
+    <label class="mlabel" for="mSmart">議事録・メール（正確さ重視）</label>
+    <select id="mSmart" class="msel" data-slot="smart"></select><div class="mstat" id="mSmartStat"></div>
+  </fieldset>
+  <fieldset>
     <legend>専門用語の辞書</legend>
     <p class="note">1 行に 1 語、<b>正しい表記だけ</b>を書けば OK です（最大 1,000 語）。英語の読みの登録は不要です（例：Qwen と書けば「くうぇん」が Qwen になります）。<br>
     それでも直らない語だけ、「正しい表記 = 出てしまう誤り」と書くと、文字起こしの後で置き換えます（誤りが複数なら , で区切る）。</p>
@@ -179,6 +194,6 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
   iPhone / iPad では、Safari の共有ボタン →「ホーム画面に追加」で追加し、<b>ホーム画面のアイコンから開いてから</b>キーを入れてください（Safari のタブとホーム画面のアプリは、保存場所が別です）。<br>
   無料枠では、話した内容が Google のサービス改善に使われます。機密や個人情報は話さないでください。</p>
 </div>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

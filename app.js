@@ -3,18 +3,26 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '10';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '11';        // 更新するときは index.html の ?v= と一緒に上げる
 const KEY_STORE = 's2t_gemini_api_key';
 const MODE_STORE = 's2t_mode';
 const TEXT_STORE = 's2t_text';
 const DICT_STORE = 's2t_dict';
 const EXPORT_APP = 'speech2text-live';
 const UNDO_STORE = 's2t_undo';
-const CLEAN_MODEL = 'gemini-3.5-flash-lite';   // 「整える」「話題別」「要点」に使う文章モデル（速い）
-const SMART_MODEL = 'gemini-3.5-flash';        // 「議事録」「メール」に使う文章モデル（少し遅いが正確）
+// モデル。設定で選ばなければ（おまかせ）この既定を使う。既定はアプリの更新で変える
+const DEFAULT_MODELS = {
+  live: 'gemini-transcribe-live-1',   // 文字起こし
+  fast: 'gemini-3.5-flash-lite',      // 整える・話題別・要点（速い）
+  smart: 'gemini-3.5-flash',          // 議事録・メール（少し遅いが正確）
+};
+const MODELS_STORE = 's2t_models';
+let models = {};
+try { models = JSON.parse(localStorage.getItem(MODELS_STORE) || '{}') || {}; } catch (e) { models = {}; }
+let liveFallback = false;   // 選んだ文字起こしモデルが使えなかったら、この接続からおまかせに戻す
+function modelFor(slot) { return (slot === 'live' && liveFallback) ? DEFAULT_MODELS.live : (models[slot] || DEFAULT_MODELS[slot]); }
 const CLEAN_CHUNK = 3000;                       // 長い文章は約 3,000 字ずつ整える
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
-const MODEL = 'models/gemini-transcribe-live-1';
 const params = new URLSearchParams(location.search);
 const ROTATE_SEC = Math.max(15, Number(params.get('rot')) || 540); // 接続を切り替える間隔（テスト用に ?rot= で短くできる）
 const FINAL_WAIT_MS = 3000;   // 停止・切り替えの後に確定文を待つ上限
@@ -163,9 +171,87 @@ function openSetup(err) {
   els.dictInput.value = localStorage.getItem(DICT_STORE) || '';
   showDictCount();
   document.querySelectorAll('input[name=mode]').forEach((r) => { r.checked = r.value === mode; });
+  fillModelSelects(models);
+  Object.keys(MODEL_SELECTS).forEach((k) => { const st = $('m' + k[0].toUpperCase() + k.slice(1) + 'Stat'); st.className = 'mstat'; st.textContent = ''; });
+  loadModelList(getKey());
   els.setup.classList.add('show');
 }
 function closeSetup() { els.setup.classList.remove('show'); }
+
+// ---------- モデルの選択 ----------
+const MODEL_SELECTS = { live: $('mLive'), fast: $('mFast'), smart: $('mSmart') };
+// 文章を作るのに向かないモデル（音声合成・画像・埋め込み・専用ツールなど）は一覧から除く
+const TEXT_EXCLUDE = /tts|image|banana|embedding|transcribe|robotics|computer-use|customtools|deep-research|antigravity|lyria|aqa|genie|decision/i;
+let modelList = null;   // { live: [{id, name}], text: [{id, name}] }
+function fillModelSelects(chosen) {
+  Object.entries(MODEL_SELECTS).forEach(([slot, sel]) => {
+    const list = modelList ? (slot === 'live' ? modelList.live : modelList.text) : [];
+    const cur = chosen[slot] || '';
+    sel.innerHTML = '';
+    const auto = document.createElement('option');
+    auto.value = ''; auto.textContent = `おまかせ（いまは ${DEFAULT_MODELS[slot]}）`;
+    sel.appendChild(auto);
+    const ids = new Set();
+    list.forEach((m) => {
+      ids.add(m.id);
+      const o = document.createElement('option');
+      o.value = m.id; o.textContent = m.id + (m.id === DEFAULT_MODELS[slot] ? '（おまかせと同じ）' : '');
+      sel.appendChild(o);
+    });
+    if (cur && !ids.has(cur)) {   // 一覧が取れない・一覧から消えたモデル
+      const o = document.createElement('option');
+      o.value = cur; o.textContent = cur + (modelList ? '（一覧にありません）' : '');
+      sel.appendChild(o);
+    }
+    sel.value = cur;
+  });
+}
+async function loadModelList(key) {
+  const stat = $('mLiveStat');
+  if (!key) { Object.keys(MODEL_SELECTS).forEach((k) => { $('m' + k[0].toUpperCase() + k.slice(1) + 'Stat').textContent = ''; }); return; }
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const all = (j.models || []).map((m) => ({ id: m.name.replace(/^models\//, ''), name: m.displayName || '', methods: m.supportedGenerationMethods || [] }));
+    modelList = {
+      live: all.filter((m) => m.methods.includes('bidiGenerateContent') && /transcribe/i.test(m.id)),
+      text: all.filter((m) => m.methods.includes('generateContent') && /^(gemini|gemma)/.test(m.id) && !TEXT_EXCLUDE.test(m.id)),
+    };
+    const chosen = {}; Object.entries(MODEL_SELECTS).forEach(([k, sel]) => { chosen[k] = sel.value; });
+    fillModelSelects(chosen);
+  } catch (e) {
+    stat.className = 'mstat ng'; stat.textContent = 'モデルの一覧を取得できませんでした（キーを確かめてください）。';
+  }
+}
+// 選んだモデルが、このキー（無料枠）で使えるかを 1 回だけ確かめる
+async function checkModel(slot, model, key) {
+  const stat = $('m' + slot[0].toUpperCase() + slot.slice(1) + 'Stat');
+  if (!model) { stat.className = 'mstat'; stat.textContent = ''; return; }
+  if (!key) { stat.className = 'mstat'; stat.textContent = 'キーを入れると、使えるかを確かめられます。'; return; }
+  stat.className = 'mstat'; stat.textContent = '確かめています…';
+  const show = (ok, msg) => { if (MODEL_SELECTS[slot].value !== model) return; stat.className = 'mstat ' + (ok ? 'ok' : 'ng'); stat.textContent = msg; };
+  if (slot === 'live') {
+    const ws = new WebSocket(WS_BASE + '?key=' + encodeURIComponent(key));
+    let done = false;
+    const fin = (ok, msg) => { if (done) return; done = true; show(ok, msg); try { ws.close(1000); } catch (e) {} };
+    setTimeout(() => fin(false, '✗ 応答がありませんでした。'), 10000);
+    ws.onopen = () => ws.send(JSON.stringify({ setup: { model: 'models/' + model, generationConfig: { responseModalities: ['TEXT'] },
+      inputAudioTranscription: { languageCodes: ['ja-JP'], mode: 'VERBATIM' } } }));
+    ws.onmessage = () => fin(true, '✓ 使えます');
+    ws.onclose = (e) => fin(false, '✗ 使えません' + (e.reason ? '：' + e.reason.slice(0, 80) : ''));
+    return;
+  }
+  try {
+    await callModelOnce(model, '「OK」とだけ返してください。', 'テスト', key);
+    show(true, '✓ 使えます');
+  } catch (e) {
+    show(false, '✗ ' + e.message.replace(/設定でモデルを選び直してください。|もう一度押してください。/, ''));
+  }
+}
+Object.entries(MODEL_SELECTS).forEach(([slot, sel]) => {
+  sel.onchange = () => checkModel(slot, sel.value, els.keyInput.value.replace(/\s+/g, '') || getKey());
+});
 $('openSetup').onclick = () => openSetup();
 $('closeSetup').onclick = () => { closeSetup(); render(); };
 els.showKey.onchange = () => { els.keyInput.type = els.showKey.checked ? 'text' : 'password'; };
@@ -178,6 +264,9 @@ $('saveKey').onclick = () => {
   dict = parseDict(els.dictInput.value);
   const sel = document.querySelector('input[name=mode]:checked');
   if (sel) { mode = sel.value; localStorage.setItem(MODE_STORE, mode); }
+  models = {}; Object.entries(MODEL_SELECTS).forEach(([k, s2]) => { if (s2.value) models[k] = s2.value; });
+  localStorage.setItem(MODELS_STORE, JSON.stringify(models));
+  liveFallback = false;
   closeSetup();
   setStatus('保存しました。');
   render();
@@ -204,7 +293,8 @@ async function shareFile(file) {
 $('exportBtn').onclick = () => {
   const sel = document.querySelector('input[name=mode]:checked');
   const data = { app: EXPORT_APP, format: 1, exportedAt: new Date().toISOString(),
-    mode: sel ? sel.value : mode, dictionary: els.dictInput.value };
+    mode: sel ? sel.value : mode, dictionary: els.dictInput.value,
+    models: Object.fromEntries(Object.entries(MODEL_SELECTS).map(([k, s2]) => [k, s2.value])) };
   if (els.exportKey.checked) {
     const k = els.keyInput.value.replace(/\s+/g, '') || getKey();
     if (k) data.apiKey = k;
@@ -223,6 +313,10 @@ els.importFile.onchange = async () => {
   if (typeof data.dictionary === 'string') { els.dictInput.value = data.dictionary; showDictCount(); }
   if (data.mode === 'SMART' || data.mode === 'VERBATIM') document.querySelectorAll('input[name=mode]').forEach((r) => { r.checked = r.value === data.mode; });
   if (typeof data.apiKey === 'string' && data.apiKey) els.keyInput.value = data.apiKey;
+  if (data.models && typeof data.models === 'object') {
+    const m = {}; Object.keys(MODEL_SELECTS).forEach((k) => { if (typeof data.models[k] === 'string') m[k] = data.models[k]; });
+    fillModelSelects(m);
+  }
   const n = parseDict(els.dictInput.value).total;
   els.setupMsg.textContent = `読み込みました（辞書 ${n} 語` + (data.apiKey ? '・API キーあり' : '') + '）。「保存して閉じる」を押すと反映されます。';
 };
@@ -319,18 +413,34 @@ function splitForClean(text) {
   return chunks;
 }
 
-async function callModel(model, sys, text) {
+// 選んだモデルが使えない（見つからない・無料枠なし）ときは、おまかせのモデルでやり直す
+let modelNote = '';
+async function callModel(slot, sys, text) {
+  const chosen = modelFor(slot);
+  try { return await callModelOnce(chosen, sys, text); }
+  catch (e) {
+    if (!e.unusable || chosen === DEFAULT_MODELS[slot]) throw e;
+    modelNote = `選んだモデル（${chosen}）が使えないため、おまかせ（${DEFAULT_MODELS[slot]}）で行いました。`;
+    return await callModelOnce(DEFAULT_MODELS[slot], sys, text);
+  }
+}
+async function callModelOnce(model, sys, text, key) {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
-    headers: { 'x-goog-api-key': getKey(), 'Content-Type': 'application/json' },
+    headers: { 'x-goog-api-key': key || getKey(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ systemInstruction: { parts: [{ text: sys + (dict.vocab.length ? '\n\n辞書（この表記を使う）：' + dict.vocab.join('、') : '') }] },
       contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { temperature: 0.2 } }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     const msg = (j.error && j.error.message) || ('HTTP ' + r.status);
-    throw new Error(r.status === 429 ? '無料枠の上限に達しました。しばらく待ってからもう一度押してください。'
+    const noFree = r.status === 429 && /limit: 0\b/.test(msg);
+    const err = new Error(noFree ? `このモデル（${model}）は無料枠では使えません。設定でモデルを選び直してください。`
+      : r.status === 429 ? '無料枠の上限に達しました。しばらく待ってからもう一度押してください。'
+      : r.status === 503 ? '混み合っています。少し待ってからもう一度押してください。'
       : /API key/i.test(msg) ? 'API キーが無効です。' : 'うまくいきませんでした：' + msg);
+    err.unusable = noFree || r.status === 404;
+    throw err;
   }
   return applyDict(((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [])
     .map((p) => p.text || '').join('')).trim();
@@ -338,7 +448,7 @@ async function callModel(model, sys, text) {
 
 async function cleanChunk(text) {
   if (!text.trim()) return { text, kept: false };
-  const out = await callModel(CLEAN_MODEL, CLEAN_PROMPT, text);
+  const out = await callModel('fast', CLEAN_PROMPT, text);
   // 長さが極端に変わったときは、内容を落とした（または足した）おそれがあるので元のまま残す
   const ratio = out.length / Math.max(1, text.trim().length);
   if (!out || ratio < 0.5 || ratio > 1.5) return { text, kept: true };
@@ -372,13 +482,13 @@ const COMMON_RULES = `入力は音声入力の文字起こしです。
 - 出力は本文だけ。前置き・説明・Markdown の記号（#、**）は使わない`;
 const STYLES = [
   { id: 'tidy', label: '✨ 整える', sub: 'つなぎ言葉を除く' },
-  { id: 'topic', label: '📑 話題別', sub: '話題ごとに区切る', model: CLEAN_MODEL, keep: true,
+  { id: 'topic', label: '📑 話題別', sub: '話題ごとに区切る', model: 'fast', keep: true,
     prompt: `話題が変わるところで区切り、各まとまりの前に【話題名】という短い見出しを 1 行で付けてください。本文は「えーと」などのつなぎ言葉と言い直しを除いて句読点を整えるだけにし、要約・省略・言い換えはしないでください。まとまりの間は空行を 1 行入れてください。\n${COMMON_RULES}` },
-  { id: 'point', label: '📝 要点', sub: '箇条書きにまとめる', model: CLEAN_MODEL, sep: true,
+  { id: 'point', label: '📝 要点', sub: '箇条書きにまとめる', model: 'fast', sep: true,
     prompt: `話題ごとに【話題名】の見出しを付け、その下に要点を「・」で始まる短い箇条書きにしてください。細かい言い回しは省いてよいですが、日時・場所・人・数字は残してください。話題の間は空行を 1 行入れてください。\n${COMMON_RULES}` },
-  { id: 'minutes', label: '🗂 議事録', sub: '決まったこと・やること', model: SMART_MODEL,
+  { id: 'minutes', label: '🗂 議事録', sub: '決まったこと・やること', model: 'smart',
     prompt: `次の 3 つの見出しで議事録の形にしてください。\n【話したこと】話題ごとに「・」の箇条書き\n【決まったこと】決定事項を「・」の箇条書き\n【やること】「・内容（担当：○○、期限：○○）」の形。担当や期限が話に出ていなければ、その部分は書かない\n当てはまるものがない見出しには「・なし」と書いてください。見出しの間は空行を 1 行入れてください。\n${COMMON_RULES}` },
-  { id: 'mail', label: '✉️ メール', sub: '丁寧な文にする', model: SMART_MODEL,
+  { id: 'mail', label: '✉️ メール', sub: '丁寧な文にする', model: 'smart',
     prompt: `この内容を伝える、丁寧で簡潔なメールの本文にしてください。宛名は「○○様」、最初に短いあいさつ、最後に「よろしくお願いいたします。」で結び、署名と件名は付けないでください。必要なら箇条書きを使ってかまいません。\n${COMMON_RULES}` },
 ];
 const sheet = $('sheet');
@@ -418,7 +528,7 @@ function runStyle(st) {
   const original = els.editor.value;
   if (!original.trim() || tidying || state !== 'idle') return;
   const name = st.label.slice(st.label.indexOf(' ') + 1);
-  tidying = true; render();
+  tidying = true; modelNote = ''; render();
   const job = st.id === 'tidy' ? tidyText(original) : styleText(st, original);
   // 整えた文章をクリップボードへ（タップの処理の中で渡す必要がある）
   const copied = copyWhenReady(job.then((r) => r.text), true);
@@ -430,7 +540,7 @@ function runStyle(st) {
     const ok = await copied;
     if (ok) flashCopied(true, r.text.length);
     setStatus(`「${name}」にしました` + (ok ? '（コピー済み）' : '。「コピー」でコピーできます') + '。'
-      + (r.kept ? `${r.kept} か所は内容が変わりすぎたため元のままです。` : '') + '「元に戻す」で戻せます。', !!r.kept);
+      + (r.kept ? `${r.kept} か所は内容が変わりすぎたため元のままです。` : '') + '「元に戻す」で戻せます。' + modelNote, !!r.kept || !!modelNote);
   }).catch((e) => {
     tidying = false; render();
     setStatus(e.message || 'うまくいきませんでした。', true);
@@ -512,7 +622,7 @@ function openSession(key, onReady) {
   s.ws = ws;
   ws.onopen = () => {
     ws.send(JSON.stringify({ setup: {
-      model: MODEL,
+      model: 'models/' + modelFor('live'),
       generationConfig: { responseModalities: ['TEXT'] },
       inputAudioTranscription: Object.assign({ languageCodes: ['ja-JP'], mode }, dict.vocab.length ? { customVocabulary: dict.vocab } : {}),
     } }));
@@ -543,6 +653,13 @@ function openSession(key, onReady) {
   ws.onclose = (e) => {
     s.closed = true; s.ready = false;
     const w = s.waiters; s.waiters = []; w.forEach((f) => f());
+    // 選んだ文字起こしモデルが見つからない（廃止など）ときは、おまかせに戻してつなぎ直す
+    if (e.code === 1008 && /not found|not supported/i.test(e.reason || '') && !liveFallback && models.live && models.live !== DEFAULT_MODELS.live) {
+      liveFallback = true;
+      setStatus(`選んだモデル（${models.live}）が使えないため、おまかせ（${DEFAULT_MODELS.live}）で続けます。設定で選び直してください。`, true);
+      if (s === active && (state === 'recording' || state === 'connecting')) active = openSession(getKey());
+      return;
+    }
     if (e.code === 1007 || /API key/i.test(e.reason || '')) {
       stop(false);
       setStatus('API キーが無効です。設定で正しいキーを入れてください。', true);
