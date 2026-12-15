@@ -3,7 +3,7 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '13';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '14';        // 更新するときは index.html の ?v= と一緒に上げる
 const KEY_STORE = 's2t_gemini_api_key';
 const MODE_STORE = 's2t_mode';
 const TEXT_STORE = 's2t_text';
@@ -198,6 +198,7 @@ const MODEL_SELECTS = { live: $('mLive'), fast: $('mFast'), smart: $('mSmart') }
 // 文章を作るのに向かないモデル（音声合成・画像・埋め込み・専用ツールなど）は一覧から除く
 const TEXT_EXCLUDE = /tts|image|banana|embedding|transcribe|robotics|computer-use|customtools|deep-research|antigravity|lyria|aqa|genie|decision/i;
 let modelList = null;   // { live: [{id, name}], text: [{id, name}] }
+let paidHidden = 0;     // 出していない「有料枠のみ」のモデルの数
 // 各モデルが、このキーで使えるかの確認結果（1 日とっておく）。ok / paid（有料枠のみ）/ ng（使えない）
 const PROBE_STORE = 's2t_probe';
 const PROBE_TTL = 24 * 3600 * 1000;
@@ -205,9 +206,11 @@ function keyTag(key) { let h = 0; for (const c of key) h = (h * 31 + c.charCodeA
 let probe = { tag: '', t: 0, res: {} };
 try { probe = Object.assign(probe, JSON.parse(localStorage.getItem(PROBE_STORE) || '{}')); } catch (e) {}
 async function probeText(id, key) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 15000);   // 遅いモデルで待たされすぎないように（間に合わなければ「使える」扱い）
   try {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${id}:generateContent`, {
-      method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+      method: 'POST', signal: ac.signal, headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'OK' }] }], generationConfig: { maxOutputTokens: 8 } }) });
     if (r.ok) return 'ok';
     const j = await r.json().catch(() => ({}));
@@ -215,7 +218,7 @@ async function probeText(id, key) {
     if (r.status === 429 && /limit: 0\b/.test(msg)) return 'paid';
     if (r.status === 429 || r.status >= 500) return 'ok';    // 混雑や一時的な上限は「使える」扱い
     return 'ng';
-  } catch (e) { return null; }
+  } catch (e) { return null; } finally { clearTimeout(timer); }
 }
 function probeLive(id, key) {
   return new Promise((res) => {
@@ -229,13 +232,16 @@ function probeLive(id, key) {
     ws.onclose = (e) => fin(/quota|billing|limit/i.test(e.reason || '') ? 'paid' : 'ng');
   });
 }
+function showHiddenNote() {
+  $('mProbe').textContent = paidHidden ? `有料枠のみのモデル ${paidHidden} 個は表示していません（課金を設定したキーなら表示されます）。` : '';
+}
 async function probeAll(key) {
   const tag = keyTag(key);
   if (probe.tag !== tag || Date.now() - probe.t > PROBE_TTL) probe = { tag, t: Date.now(), res: {} };
   const jobs = [];
   modelList.live.forEach((m) => { if (!(m.id in probe.res)) jobs.push(['live', m.id]); });
   modelList.text.forEach((m) => { if (!(m.id in probe.res)) jobs.push(['text', m.id]); });
-  if (!jobs.length) return;
+  if (!jobs.length) { showHiddenNote(); return; }
   const note = $('mProbe');
   let done = 0, next = 0;
   note.textContent = `使えるモデルを確かめています… 0/${jobs.length}`;
@@ -249,11 +255,12 @@ async function probeAll(key) {
   };
   await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
   localStorage.setItem(PROBE_STORE, JSON.stringify(probe));
-  note.textContent = '';
   const chosen = {}; Object.entries(MODEL_SELECTS).forEach(([k, sel]) => { chosen[k] = sel.value; });
   fillModelSelects(chosen);
+  showHiddenNote();
 }
 function fillModelSelects(chosen) {
+  paidHidden = 0;
   Object.entries(MODEL_SELECTS).forEach(([slot, sel]) => {
     const list = modelList ? (slot === 'live' ? modelList.live : modelList.text) : [];
     const cur = chosen[slot] || '';
@@ -262,16 +269,19 @@ function fillModelSelects(chosen) {
     auto.value = ''; auto.textContent = `おまかせ（${DEFAULT_MODELS[slot].replace(/^gemini-/, '')}）`;
     sel.appendChild(auto);
     const ids = new Set();
-    const bad = (m) => (probe.res[m.id] === 'paid' || probe.res[m.id] === 'ng') ? 1 : 0;
-    [...list].sort((a, b) => bad(a) - bad(b)).forEach((m) => {   // 使えないものは下にまとめる
+    // このキーで使えないモデル（有料枠のみ・廃止など）は出さない。今選んでいるものだけは、理由を添えて残す
+    let hiddenPaid = 0;
+    list.forEach((m) => {
       ids.add(m.id);
+      const r = probe.res[m.id];
+      const unusable = r === 'paid' || r === 'ng';
+      if (unusable && m.id !== cur) { if (r === 'paid') hiddenPaid++; return; }
       const o = document.createElement('option');
       o.value = m.id;
-      const r = probe.res[m.id];
       o.textContent = m.id + (r === 'paid' ? '（有料枠のみ）' : r === 'ng' ? '（使えません）' : m.id === DEFAULT_MODELS[slot] ? '（おまかせと同じ）' : '');
-      o.disabled = (r === 'paid' || r === 'ng') && m.id !== cur;   // 今選んでいるものは外さない（下に理由を出す）
       sel.appendChild(o);
     });
+    if (slot !== 'live') paidHidden = Math.max(paidHidden, hiddenPaid);
     if (cur && !ids.has(cur)) {   // 一覧が取れない・一覧から消えたモデル
       const o = document.createElement('option');
       o.value = cur; o.textContent = cur + (modelList ? '（一覧にありません）' : '');
@@ -282,7 +292,7 @@ function fillModelSelects(chosen) {
 }
 async function loadModelList(key) {
   const stat = $('mLiveStat');
-  if (!key) { Object.keys(MODEL_SELECTS).forEach((k) => { $('m' + k[0].toUpperCase() + k.slice(1) + 'Stat').textContent = ''; }); return; }
+  if (!key) { $('mProbe').textContent = ''; Object.keys(MODEL_SELECTS).forEach((k) => { $('m' + k[0].toUpperCase() + k.slice(1) + 'Stat').textContent = ''; }); return; }
   try {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
