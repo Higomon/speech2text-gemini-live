@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T Live">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=16">
+<link rel="manifest" href="manifest.webmanifest?v=17">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
@@ -101,8 +101,7 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
     background:var(--bg); border-bottom:1px solid var(--line); }
   #setup h2 { outline:none; margin:0; font-size:17px; text-align:center; }
   #setup .navLeft { justify-self:start; font-size:15px; padding:0 4px; }
-  #setup #backSetup::before { content:""; display:inline-block; width:9px; height:9px; border:solid; border-width:0 0 2px 2px; transform:rotate(45deg); }
-  #setup #saveKey { justify-self:end; font-weight:700; padding:0 6px; }
+  #setup .navLeft::before { content:""; display:inline-block; width:9px; height:9px; margin-right:3px; border:solid; border-width:0 0 2px 2px; transform:rotate(45deg); }
   #setupBody { overflow:auto; overscroll-behavior:contain; padding:18px 16px calc(22px + env(safe-area-inset-bottom)); }
   #setup h3 { margin:20px 4px 7px; color:var(--sub); font-size:13px; font-weight:500; }
   #setup h3:first-child { margin-top:0; }
@@ -166,10 +165,9 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
 </div>
 <dialog id="setup" aria-labelledby="setupTitle">
   <div class="setupBar">
-    <button class="navLeft" id="closeSetup">キャンセル</button>
+    <button class="navLeft" id="closeSetup">音声入力</button>
     <button class="navLeft" id="backSetup" hidden>設定</button>
     <h2 id="setupTitle" tabindex="-1">設定</h2>
-    <button id="saveKey">保存</button>
   </div>
   <div id="setupBody">
     <div id="setupErr" role="alert"></div>
@@ -204,7 +202,6 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
           <span>書き出し・読み込み<small>設定をファイルで移す</small></span>
         </button>
       </div>
-      <p class="note">「保存」で変更をまとめて反映し、設定を閉じます。</p>
     </section>
     <section id="key" hidden>
       <label for="keyInput">Gemini の API キーを貼り付けてください。</label>
@@ -253,10 +250,10 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
       <h3>読み込み</h3>
       <div class="group"><button class="action" id="importBtn">設定を読み込む</button></div>
       <input type="file" id="importFile" accept=".json,application/json,text/plain" hidden>
-      <p class="note">読み込んだ内容は、右上の「保存」を押すと反映されます。</p>
+      <p class="note">ファイルを選ぶと、読み込んだ設定がすぐに反映されます。</p>
     </section>
   </div>
 </dialog>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>
