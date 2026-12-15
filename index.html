@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T Live">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=8">
+<link rel="manifest" href="manifest.webmanifest?v=9">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
@@ -39,6 +39,11 @@
     background:var(--card); border:2px solid transparent; border-radius:20px; padding:16px; margin:0; cursor:pointer;
     -webkit-user-select:none; user-select:none; touch-action:manipulation; }
   .pad:active { filter:brightness(.97); }
+/* 押した感じ：指が触れた瞬間に少し縮んで暗くなる（すべてのボタンとカード） */
+button, .pad { transition:transform .12s ease, filter .12s ease, background-color .15s, box-shadow .12s; }
+button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); box-shadow:none; }
+.pad.pressed:not(.editing) { transform:scale(.985); filter:brightness(.93); }
+.iconbtn.pressed { transform:scale(.85); }
   .pad.rec { border-color:var(--rec); animation:ring 1.6s ease-in-out infinite; }
   @keyframes ring { 50% { box-shadow:0 0 0 6px rgba(229,72,77,.15); } }
   #text { flex:1; overflow-y:auto; font-size:19px; line-height:1.6; white-space:pre-wrap; word-break:break-word; }
@@ -156,6 +161,6 @@
   iPhone / iPad では、Safari の共有ボタン →「ホーム画面に追加」で追加し、<b>ホーム画面のアイコンから開いてから</b>キーを入れてください（Safari のタブとホーム画面のアプリは、保存場所が別です）。<br>
   無料枠では、話した内容が Google のサービス改善に使われます。機密や個人情報は話さないでください。</p>
 </div>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '8';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '9';        // 更新するときは index.html の ?v= と一緒に上げる
 const KEY_STORE = 's2t_gemini_api_key';
 const MODE_STORE = 's2t_mode';
 const TEXT_STORE = 's2t_text';
@@ -589,3 +589,26 @@ els.editor.value = localStorage.getItem(TEXT_STORE) || '';
 setState('idle');
 if (!getKey()) openSetup();
 if (!navigator.mediaDevices || !window.AudioWorkletNode) setStatus('このブラウザでは使えません。iPhone / iPad の Safari で開いてください。', true);
+
+// ---------- 押した感じ ----------
+// iPhone の Safari は :active が出にくいので、指が触れた瞬間に .pressed を付ける。
+// すぐ離しても見えるよう、最低 150ms は残す。
+(() => {
+  const target = (e) => e.target.closest && e.target.closest('button, .pad');
+  let cur = null, since = 0, timer = 0;
+  const release = () => {
+    if (!cur) return;
+    const el = cur; cur = null;
+    clearTimeout(timer);
+    timer = setTimeout(() => el.classList.remove('pressed'), Math.max(0, 150 - (Date.now() - since)));
+  };
+  document.addEventListener('pointerdown', (e) => {
+    const el = target(e);
+    if (!el || el.disabled) return;
+    if (cur && cur !== el) cur.classList.remove('pressed');
+    clearTimeout(timer);
+    cur = el; since = Date.now(); el.classList.add('pressed');
+  }, { passive: true });
+  ['pointerup', 'pointercancel'].forEach((t) => document.addEventListener(t, release, { passive: true }));
+  document.addEventListener('touchstart', () => {}, { passive: true });   // iOS で :active を効かせるため
+})();
