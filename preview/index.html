@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Speech2Text 試用版</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="S2T 試用版">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest?v=1">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="icon" href="../icon-180.png">
+<link rel="stylesheet" href="preview.css?v=1">
+<style>
+  /* 設定画面 */
+  #setup { width:100%; max-width:580px; height:100%; max-height:100%; border:0; padding:0;
+    background:var(--card); color:var(--fg); color-scheme:light dark; }
+  #setup::backdrop { background:#0006; }
+  #setup[open] { display:flex; flex-direction:column; }
+  #setup [hidden], #setup .mstat:empty, #setupErr:empty, #setupMsg:empty { display:none; }
+  #setup button { cursor:pointer; font:inherit; color:var(--accent); background:none; border:0; min-height:44px; }
+  .setupBar { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:calc(6px + env(safe-area-inset-top)) 12px 6px;
+    background:var(--bg); border-bottom:1px solid var(--line); }
+  #setup h2 { outline:none; margin:0; font-size:17px; text-align:center; }
+  #setup .navLeft { justify-self:start; font-size:15px; padding:0 4px; }
+  #setup .navLeft::before { content:""; display:inline-block; width:9px; height:9px; margin-right:3px; border:solid; border-width:0 0 2px 2px; transform:rotate(45deg); }
+  #setupBody { overflow:auto; overscroll-behavior:contain; padding:18px 16px calc(22px + env(safe-area-inset-bottom)); }
+  #setup h3 { margin:20px 4px 7px; color:var(--sub); font-size:13px; font-weight:500; }
+  #setup h3:first-child { margin-top:0; }
+  .group { border-radius:16px; background:var(--bg); padding:0 14px; }
+  #setup .entry, .choice { width:100%; display:flex; align-items:center; gap:12px; min-height:66px; padding:11px 0;
+    text-align:left; color:var(--fg); }
+  .group > * + * { border-top:1px solid var(--line) !important; }
+  .entry svg { width:34px; height:34px; flex:none; padding:6px; border-radius:10px; background:var(--tint); color:white; }
+  .entry::after { content:""; width:7px; height:7px; border:solid var(--sub); border-width:2px 2px 0 0; transform:rotate(45deg); margin:0 4px 0 auto; flex:none; }
+  #setup small { display:block; margin-top:3px; color:var(--sub); line-height:1.45; font-size:13px; overflow-wrap:anywhere; }
+  #setup .prompt { color:var(--accent); }
+  #setup p, #setupMsg, #setupErr, #setup details, .mstat { font-size:14px; line-height:1.6; margin:10px 4px; overflow-wrap:anywhere; }
+  #setup .note, .mstat { color:var(--sub); }
+  #setup a, #setup summary, #setupMsg { color:var(--accent); }
+  #setupErr, #setup #deleteKey, .mstat.ng { color:var(--rec); }
+  .mstat.ok { color:#19864e; }
+  #setup input:is([type=text],[type=password]), #dictInput, .msel { width:100%; font:inherit; font-size:16px;
+    padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+  .msel { -webkit-appearance:none; appearance:none; min-height:48px; padding-right:32px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23888890' stroke-width='2'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 12px center; }
+  #dictInput { line-height:1.6; resize:vertical; }
+  #setup label:not(.mlabel) { display:flex; align-items:center; gap:10px; min-height:46px; }
+  #setup input:is([type=checkbox],[type=radio]) { width:20px; height:20px; flex:none; accent-color:var(--accent); }
+  #setup .action { width:100%; min-height:50px; font-weight:600; }
+  .mlabel { display:block; font-size:15px; margin:18px 4px 6px; font-weight:600; }
+  @media (min-width:600px) { #setup { height:min(760px,92dvh); border-radius:22px; } }
+  @media (max-width:360px) { #setup h2 { font-size:15px; } .setupBar { padding-inline:8px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Speech2Text <span>試用版</span></h1>
+  <button id="openSetup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定</button>
+</header>
+<main id="pad">
+  <div class="meta">
+    <strong id="phase" role="status">文字起こし</strong>
+    <span id="count"></span><span id="timer"></span>
+  </div>
+  <div id="text"></div>
+  <textarea id="editor" aria-label="文字起こし結果を編集" autocapitalize="off" spellcheck="false"></textarea>
+  <div id="hint">
+    <svg viewBox="0 0 140 56" aria-hidden="true" stroke="currentColor" stroke-width="5" stroke-linecap="round">
+      <path opacity=".36" d="M6 26v4m9-9v14m9-19v24m92-24v24m9-19v14m9-9v4"/>
+      <path d="M34 23v10m9-18v26m9-34v42m9-29v16m9-23v30m9-39v48m9-36v24m9-19v14m9-18v22"/>
+    </svg>
+    <strong id="hintText"></strong>
+    <span id="subHint"></span>
+  </div>
+</main>
+<footer>
+  <div id="feedback">
+    <div id="status" role="status"></div>
+    <button id="undoBtn" hidden>↶ 元に戻す</button>
+  </div>
+  <div id="meter" aria-hidden="true" hidden></div>
+  <div id="actions" hidden>
+    <button id="tidyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6"/></svg>整える</button>
+    <button id="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M4 16Q2 16 2 13V5q0-3 3-3h8q3 0 3 2"/></svg>コピー</button>
+    <button id="moreBtn" aria-label="その他の操作" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M4 12h.01M12 12h.01M20 12h.01"/></svg></button>
+  </div>
+  <button id="micBtn">
+    <svg viewBox="0 0 24 24" aria-hidden="true" id="micIcon"><rect x="8" y="2" width="8" height="13" rx="4"/><path d="M4 11a8 8 0 0 0 16 0M12 19v3"/></svg>
+    <span id="micLabel"></span>
+  </button>
+</footer>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <h2 id="sheetTitle"></h2>
+  <div id="sheetItems"></div>
+  <div id="moreItems">
+    <button class="sheet-item" id="share">共有する</button>
+    <button class="sheet-item" id="save">テキストファイルに保存</button>
+    <button class="sheet-item" id="clear">すべて消去</button>
+  </div>
+  <button id="sheetCancel">閉じる</button>
+</dialog>
+<dialog id="setup" aria-labelledby="setupTitle">
+  <div class="setupBar">
+    <button class="navLeft" id="closeSetup">音声入力</button>
+    <button class="navLeft" id="backSetup" hidden>設定</button>
+    <h2 id="setupTitle" tabindex="-1">設定</h2>
+  </div>
+  <div id="setupBody">
+    <div id="setupErr" role="alert"></div>
+    <div id="setupMsg" role="status"></div>
+    <section id="overview">
+      <h3>接続</h3>
+      <div class="group">
+        <button class="entry" data-page="key">
+          <svg style="--tint:#1875d1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 14a7 7 0 1 1 4 4l-3 3H7v-4H3v-4z" transform="rotate(-10 12 12)"/><circle cx="16" cy="8" r="1.5"/></svg>
+          <span>Gemini API キー<small id="keySummary"></small></span>
+        </button>
+      </div>
+      <h3>文字起こしと編集</h3>
+      <div class="group">
+        <button class="entry" data-page="mode">
+          <svg style="--tint:#d64b54" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>
+          <span>文字起こしの方式<small id="modeSummary"></small></span>
+        </button>
+        <button class="entry" data-page="models">
+          <svg style="--tint:#7354cf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+          <span>モデル選択<small id="modelSummary"></small></span>
+        </button>
+        <button class="entry" data-page="dict">
+          <svg style="--tint:#128575" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
+          <span>専門用語の辞書<small id="dictSummary"></small></span>
+        </button>
+      </div>
+      <h3>本文の文字サイズ</h3>
+      <div class="sizes" role="group" aria-label="本文の文字サイズ">
+        <button data-size="19">標準</button><button data-size="23">大</button><button data-size="28">特大</button>
+      </div>
+      <h3>データ管理</h3>
+      <div class="group">
+        <button class="entry" data-page="transfer">
+          <svg style="--tint:#60758a" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h17l-5-5m6 13H4l5 5"/></svg>
+          <span>書き出し・読み込み<small>設定をファイルで移す</small></span>
+        </button>
+      </div>
+      <a class="original" href="../">現行版を開く ↗</a>
+    </section>
+    <section id="key" hidden>
+      <label for="keyInput">Gemini の API キーを貼り付けてください。</label>
+      <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
+      <label><input type="checkbox" id="showKey">キーを表示</label>
+      <p><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio でキーを取得 ↗</a></p>
+      <p class="note">試用版では初めに現行版のキーを参照します。変更や解除は試用版だけに反映されます。キーはこの端末に保存し、Google への接続に使います。Safari とホーム画面のアプリでは保存場所が異なります。ホーム画面で使う場合は、追加したアイコンから開いて入力してください。</p>
+      <p class="note">無料枠では音声が Google のサービス改善に使われます。機密情報や個人情報は話さないでください。</p>
+      <div class="group"><button class="action" id="deleteKey">試用版のキーを解除</button></div>
+    </section>
+    <section id="mode" hidden>
+      <div class="group">
+        <label class="choice"><input type="radio" name="mode" value="VERBATIM"><span>そのまま（おすすめ）<small>言い直しも含めて、話したとおりに記録します。</small></span></label>
+        <label class="choice"><input type="radio" name="mode" value="SMART"><span>整形あり<small>「えーと」などを除き、言い直しを整理します。</small></span></label>
+      </div>
+      <p class="note">整形すると、言葉が補われたり文の順序が変わったりすることがあります。送信前に読み返してください。</p>
+    </section>
+    <section id="models" hidden>
+      <p class="note">用途ごとに選べます。「おまかせ」ではおすすめのモデルを使います。</p>
+      <button id="goKey">API キーを設定する ›</button>
+      <div id="mProbe" class="mstat" role="status"></div>
+      <label class="mlabel" for="mLive">リアルタイム文字起こし</label>
+      <select id="mLive" class="msel" data-slot="live"></select><div class="mstat" role="status" id="mLiveStat"></div>
+      <label class="mlabel" for="mFast">整える・話題別・要点（速さ重視）</label>
+      <select id="mFast" class="msel" data-slot="fast"></select><div class="mstat" role="status" id="mFastStat"></div>
+      <label class="mlabel" for="mSmart">議事録・メール（正確さ重視）</label>
+      <select id="mSmart" class="msel" data-slot="smart"></select><div class="mstat" role="status" id="mSmartStat"></div>
+      <button id="resetModels" class="action">すべておまかせに戻す</button>
+    </section>
+    <section id="dict" hidden>
+      <label for="dictInput">正しい表記を1行に1語ずつ入力します。</label>
+      <textarea id="dictInput" rows="8" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Qwen&#10;Gemini&#10;株式会社サンプル"></textarea>
+      <p class="note" id="dictCount"></p>
+      <details><summary>読み方や誤変換を指定するには</summary>
+        <p>英語の読みは通常不要です。誤変換が続く場合は、正しい表記の後に「=」と誤変換例を書きます。複数ある場合はカンマで区切ります。</p>
+        <p>Qwen = クウェン, くうぇん</p>
+      </details>
+    </section>
+    <section id="transfer" hidden>
+      <h3>書き出し</h3>
+      <div class="group">
+        <label class="choice"><input type="checkbox" id="exportKey"><span>API キーも含める<small>自分の端末間で移す場合だけ選んでください。</small></span></label>
+        <button class="action" id="exportBtn">設定を書き出す</button>
+      </div>
+      <p class="note">方式・モデル・辞書を JSON ファイルにします。iPhone では共有メニューから「ファイルに保存」を選びます。</p>
+      <h3>読み込み</h3>
+      <div class="group"><button class="action" id="importBtn">設定を読み込む</button></div>
+      <input type="file" id="importFile" accept=".json,application/json,text/plain" hidden>
+      <p class="note">ファイルを選ぶと、読み込んだ設定がすぐに反映されます。</p>
+    </section>
+  </div>
+</dialog>
+<script src="app.js?v=1"></script>
+</body>
+</html>
