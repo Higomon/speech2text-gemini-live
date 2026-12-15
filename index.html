@@ -2,94 +2,18 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Speech2Text Live</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="S2T Live">
 <meta name="theme-color" content="#ffffff">
-<link rel="manifest" href="manifest.webmanifest?v=17">
+<link rel="manifest" href="manifest.webmanifest?v=18">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css?v=18">
 <style>
-  :root { --fg:#1d1d1f; --sub:#6e6e73; --line:#d2d2d7; --bg:#ffffff; --card:#f5f5f7; --accent:#1a73e8; --rec:#e5484d; }
-  @media (prefers-color-scheme: dark) {
-    :root { --fg:#f5f5f7; --sub:#a1a1a6; --line:#3a3a3c; --bg:#000000; --card:#1c1c1e; --accent:#4c8df6; }
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
-    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; }
-  body { display:flex; flex-direction:column; padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
-  header { display:flex; align-items:center; justify-content:space-between; padding:12px 0 8px; }
-  h1 { font-size:20px; margin:0; font-weight:700; }
-  h1 .live { color:var(--rec); }
-  .iconbtn { background:none; border:0; color:var(--accent); padding:6px; width:44px; height:44px; }
-  .iconbtn svg { width:28px; height:28px; }
-  #status { font-size:14px; color:var(--sub); min-height:20px; margin-bottom:8px; }
-  #status.err { color:var(--rec); }
-  #toast { position:fixed; left:50%; top:calc(64px + env(safe-area-inset-top)); transform:translate(-50%, -16px);
-    background:#1f9d55; color:#fff; font-size:16px; font-weight:600; padding:12px 20px; border-radius:999px;
-    box-shadow:0 6px 20px rgba(0,0,0,.25); opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; z-index:50; white-space:nowrap; }
-  #toast.show { opacity:1; transform:translate(-50%, 0); }
-  #toast.err { background:var(--rec); white-space:normal; width:max-content; max-width:88vw; text-align:center; }
-  #copy { white-space:nowrap; }
-  #sheet { position:fixed; inset:0; z-index:40; background:rgba(0,0,0,.35); display:flex; align-items:flex-end; justify-content:center;
-    opacity:0; pointer-events:none; transition:opacity .2s; }
-  #sheet.open { opacity:1; pointer-events:auto; }
-  .sheet-panel { width:100%; max-width:560px; padding:0 10px calc(10px + env(safe-area-inset-bottom)); transform:translateY(30px); transition:transform .2s; }
-  #sheet.open .sheet-panel { transform:none; }
-  .sheet-group { background:var(--card); border-radius:16px; overflow:hidden; margin-bottom:8px; }
-  .sheet-item { display:flex; align-items:baseline; gap:12px; width:100%; padding:16px 20px; border:0; border-top:1px solid var(--line);
-    background:var(--card); color:var(--fg); font-size:19px; font-weight:600; text-align:left; }
-  .sheet-item:first-child { border-top:0; }
-  .sheet-item.sep { border-top:6px solid var(--line); }
-  .sheet-item small { font-size:14px; font-weight:400; color:var(--sub); }
-  .sheet-cancel { width:100%; padding:16px; border:0; border-radius:16px; background:var(--card); color:var(--accent); font-size:19px; font-weight:600; }
-  button.done { background:#1f9d55 !important; border-color:#1f9d55 !important; color:#fff !important; }
-  .pad { flex:1; min-height:0; width:100%; display:flex; flex-direction:column; text-align:left; font:inherit; color:var(--fg);
-    background:var(--card); border:2px solid transparent; border-radius:20px; padding:16px; margin:0; cursor:pointer;
-    -webkit-user-select:none; user-select:none; touch-action:manipulation; }
-  .pad:active { filter:brightness(.97); }
-/* 押した感じ：指が触れた瞬間に少し縮んで暗くなる（すべてのボタンとカード） */
-button, .pad { transition:transform .12s ease, filter .12s ease, background-color .15s, box-shadow .12s; }
-button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); box-shadow:none; }
-.pad.pressed:not(.editing) { transform:scale(.985); filter:brightness(.93); }
-.iconbtn.pressed { transform:scale(.85); }
-  .pad.rec { border-color:var(--rec); animation:ring 1.6s ease-in-out infinite; }
-  @keyframes ring { 50% { box-shadow:0 0 0 6px rgba(229,72,77,.15); } }
-  #text { flex:1; overflow-y:auto; font-size:19px; line-height:1.6; white-space:pre-wrap; word-break:break-word; }
-  #text:empty { display:none; }
-  #text .interim { color:var(--sub); }
-  .hint { display:flex; align-items:center; justify-content:center; gap:10px; color:var(--sub); font-size:15px; padding-top:10px; }
-  .hint .mic { width:30px; height:30px; color:var(--accent); flex:none; }
-  .hint.big { flex:1; flex-direction:column; gap:18px; font-size:18px; padding:0; }
-  .hint.big .mic { width:120px; height:120px; padding:26px; border-radius:50%; background:var(--accent); color:#fff;
-    box-shadow:0 4px 18px rgba(26,115,232,.3); }
-  .pad.rec .hint .mic { color:var(--rec); }
-  .pad.rec .hint.big .mic { background:var(--rec); color:#fff; box-shadow:0 4px 18px rgba(229,72,77,.35); animation:pulse 1.4s ease-in-out infinite; }
-  .pad.wait .hint .mic { opacity:.45; }
-  .pad.nokey .hint .mic { background:#8e8e93 !important; box-shadow:none !important; }
-  .pad.nokey .hint #hintText { color:var(--rec); font-weight:600; text-align:center; padding:0 12px; }
-  @keyframes pulse { 50% { transform:scale(1.06); } }
-  #timer { font-variant-numeric:tabular-nums; }
-  .controls { display:flex; flex-direction:column; gap:10px; padding:12px 0 16px; }
-  .row3, .row2 { display:flex; gap:10px; }
-  .row2 { display:none; }
-  body.editing .row2 { display:flex; }
-  #tidyBtn { border-color:var(--accent); color:var(--accent); font-weight:600; }
-  #editor { display:none; flex:1; width:100%; border:0; padding:0; margin:0; background:transparent; color:var(--fg); resize:none; outline:none;
-    font:inherit; font-size:19px; line-height:1.6; -webkit-user-select:text; user-select:text; }
-  .pad.editing { cursor:auto; -webkit-user-select:text; user-select:text; }
-  .pad.editing:active { filter:none; }
-  .pad.editing #editor { display:block; }
-  .pad.editing #text, .pad.editing .hint { display:none; }
-  #micBtn { display:none; width:100%; height:64px; border-radius:32px; border:0; background:var(--accent); color:#fff;
-    align-items:center; justify-content:center; gap:10px; font-size:17px; font-weight:600; box-shadow:0 2px 10px rgba(26,115,232,.25); }
-  #micBtn svg { width:28px; height:28px; }
-  body.editing #micBtn { display:flex; }
-  .side { flex:1; height:46px; border-radius:23px; border:1px solid var(--line); background:var(--bg); color:var(--fg); font-size:16px; }
-  .side:disabled { opacity:.35; }
   /* 設定画面 */
   #setup { width:100%; max-width:580px; height:100%; max-height:100%; border:0; padding:0;
     background:var(--card); color:var(--fg); color-scheme:light dark; }
@@ -134,35 +58,55 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
 </head>
 <body>
 <header>
-  <h1>Speech2Text <span class="live">Live</span></h1>
-  <button class="iconbtn" id="openSetup" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  <h1>Speech2Text <span>Live</span></h1>
+  <button id="openSetup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定</button>
 </header>
-<div id="status"></div>
-<div id="toast" role="status" aria-live="polite"></div>
-<div id="pad" class="pad" role="button" aria-label="タップして話す">
+<main id="pad">
+  <div class="meta">
+    <strong id="phase" role="status">文字起こし</strong>
+    <span id="count"></span><span id="timer"></span>
+  </div>
   <div id="text"></div>
-  <textarea id="editor" aria-label="文字起こし結果（編集できます）" autocapitalize="off" spellcheck="false"></textarea>
-  <div id="hint" class="hint big"><svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/></svg><span id="hintText">タップして話す</span><span id="timer"></span></div>
-</div>
-<div class="controls">
-  <button id="micBtn" aria-label="続けて話す"><svg  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/></svg><span>続けて話す</span></button>
-  <div class="row2">
-    <button class="side" id="tidyBtn">✨ 整える</button>
-    <button class="side" id="undoBtn" disabled>元に戻す</button>
+  <textarea id="editor" aria-label="文字起こし結果を編集" autocapitalize="off" spellcheck="false"></textarea>
+  <button id="micBtn">
+    <span id="meter" aria-hidden="true" hidden></span>
+    <span class="micAction">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g class="microphone"><rect x="8.5" y="1.5" width="7" height="13" rx="3.5" fill="currentColor" stroke="none"/><path d="M5 10.5a7 7 0 0 0 14 0M12 18v4M9 22h6"/></g>
+        <rect class="stop" x="4" y="4" width="16" height="16" rx="3" fill="currentColor" stroke="none"/>
+        <path class="cancel" d="M5 5l14 14M5 19 19 5"/>
+        <path class="key" d="M10 11a6.2 6.2 0 1 1 3 3l-3 3H7v3H2v-4zM17 7h.2"/>
+      </svg>
+      <strong id="micLabel"></strong>
+    </span>
+  </button>
+</main>
+<footer>
+  <div id="learnNotice" hidden>
+    <span id="learnMessage" role="status"></span>
+    <button id="cancelLearn" aria-label="今回の辞書登録を取り消す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12"/></svg>取り消す</button>
+    <button id="dismissLearn" aria-label="通知を閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
   </div>
-  <div class="row3">
-    <button class="side" id="clear" disabled>クリア</button>
-    <button class="side" id="copy" disabled>コピー</button>
-    <button class="side" id="save" disabled>保存 .txt</button>
+  <div id="feedback">
+    <div id="status" role="status"></div>
+    <button id="undoBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12"/></svg>元に戻す</button>
   </div>
-</div>
-
-<div id="sheet" aria-hidden="true">
-  <div class="sheet-panel" role="menu" aria-label="整え方を選ぶ">
-    <div class="sheet-group" id="sheetItems"></div>
-    <button class="sheet-cancel" id="sheetCancel">キャンセル</button>
+  <div id="actions" hidden>
+    <button id="tidyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6"/></svg>整える</button>
+    <button id="copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M4 16Q2 16 2 13V5q0-3 3-3h8q3 0 3 2"/></svg>コピー</button>
+    <button id="moreBtn" aria-label="その他の操作" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path stroke-width="2.8" d="M7 12h.01M12 12h.01M17 12h.01"/></svg></button>
   </div>
-</div>
+</footer>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <h2 id="sheetTitle" tabindex="-1" autofocus></h2>
+  <div id="sheetItems"></div>
+  <div id="moreItems">
+    <button class="sheet-item" id="share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14V2m-4 4 4-4 4 4M8 9H6q-2 0-2 2v9q0 2 2 2h12q2 0 2-2v-9q0-2-2-2h-2"/></svg>共有</button>
+    <button class="sheet-item" id="save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12m-5-5 5 5 5-5M5 10l-3 6v4q0 1 2 1h16q2 0 2-1v-4l-3-6M2 16h6l1 2h6l1-2h6"/></svg>保存（.txt）</button>
+    <button class="sheet-item" id="clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17M9 6V4q0-1 1-1h4q1 0 1 1v2M5.5 6l.8 13q.1 2 2.1 2h7.2q2 0 2.1-2l.8-13M10 10v7m4-7v7"/></svg>消去</button>
+  </div>
+  <button id="sheetCancel">キャンセル</button>
+</dialog>
 <dialog id="setup" aria-labelledby="setupTitle">
   <div class="setupBar">
     <button class="navLeft" id="closeSetup">音声入力</button>
@@ -195,6 +139,11 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
           <span>専門用語の辞書<small id="dictSummary"></small></span>
         </button>
       </div>
+      <h3>本文の文字サイズ</h3>
+      <div id="sizeSample">この大きさで表示</div>
+      <div class="sizes" role="group" aria-label="本文の文字サイズ">
+        <button data-size="19">標準</button><button data-size="23">大</button><button data-size="28">特大</button>
+      </div>
       <h3>データ管理</h3>
       <div class="group">
         <button class="entry" data-page="transfer">
@@ -210,7 +159,7 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
       <p><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio でキーを取得 ↗</a></p>
       <p class="note">キーはこの端末に保存し、Google への接続に使います。Safari とホーム画面のアプリでは保存場所が異なります。ホーム画面で使う場合は、追加したアイコンから開いて入力してください。</p>
       <p class="note">無料枠では音声が Google のサービス改善に使われます。機密情報や個人情報は話さないでください。</p>
-      <div class="group"><button class="action" id="deleteKey">この端末からキーを削除</button></div>
+      <div class="group"><button class="action" id="deleteKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17M9 6V4q0-1 1-1h4q1 0 1 1v2M5.5 6l.8 13q.1 2 2.1 2h7.2q2 0 2.1-2l.8-13M10 10v7m4-7v7"/></svg>この端末からキーを削除</button></div>
     </section>
     <section id="mode" hidden>
       <div class="group">
@@ -221,7 +170,7 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
     </section>
     <section id="models" hidden>
       <p class="note">用途ごとに選べます。「おまかせ」ではおすすめのモデルを使います。</p>
-      <button id="goKey">API キーを設定する ›</button>
+      <button id="goKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11a6.2 6.2 0 1 1 3 3l-3 3H7v3H2v-4zM17 7h.2"/></svg>API キーを設定</button>
       <div id="mProbe" class="mstat" role="status"></div>
       <label class="mlabel" for="mLive">リアルタイム文字起こし</label>
       <select id="mLive" class="msel" data-slot="live"></select><div class="mstat" role="status" id="mLiveStat"></div>
@@ -229,9 +178,12 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
       <select id="mFast" class="msel" data-slot="fast"></select><div class="mstat" role="status" id="mFastStat"></div>
       <label class="mlabel" for="mSmart">議事録・メール（正確さ重視）</label>
       <select id="mSmart" class="msel" data-slot="smart"></select><div class="mstat" role="status" id="mSmartStat"></div>
-      <button id="resetModels" class="action">すべておまかせに戻す</button>
+      <button id="resetModels" class="action"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8.4 8.4 0 1 1 1.5 8"/></svg>すべておまかせに戻す</button>
     </section>
     <section id="dict" hidden>
+      <div class="group">
+        <label class="choice"><input id="autoLearn" type="checkbox"><span>修正した語を自動登録<small>本文を離れると、修正した語を辞書に追加します。登録語は次の文字起こしなどで Google に送られます。</small></span></label>
+      </div>
       <label for="dictInput">正しい表記を1行に1語ずつ入力します。</label>
       <textarea id="dictInput" rows="8" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Qwen&#10;Gemini&#10;株式会社サンプル"></textarea>
       <p class="note" id="dictCount"></p>
@@ -244,16 +196,17 @@ button.pressed:not(:disabled) { transform:scale(.94); filter:brightness(.85); bo
       <h3>書き出し</h3>
       <div class="group">
         <label class="choice"><input type="checkbox" id="exportKey"><span>API キーも含める<small>自分の端末間で移す場合だけ選んでください。</small></span></label>
-        <button class="action" id="exportBtn">設定を書き出す</button>
+        <button class="action" id="exportBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-4 4 4-4 4 4M7 9H4v12h16V9h-3"/></svg>設定を書き出す</button>
       </div>
       <p class="note">方式・モデル・辞書を JSON ファイルにします。iPhone では共有メニューから「ファイルに保存」を選びます。</p>
       <h3>読み込み</h3>
-      <div class="group"><button class="action" id="importBtn">設定を読み込む</button></div>
+      <div class="group"><button class="action" id="importBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13m-4-4 4 4 4-4M7 9H4v12h16V9h-3"/></svg>設定を読み込む</button></div>
       <input type="file" id="importFile" accept=".json,application/json,text/plain" hidden>
       <p class="note">ファイルを選ぶと、読み込んだ設定がすぐに反映されます。</p>
     </section>
   </div>
 </dialog>
-<script src="app.js?v=17"></script>
+<script src="corrections.js?v=18"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

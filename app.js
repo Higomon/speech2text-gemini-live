@@ -3,22 +3,26 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '17';        // 更新するときは index.html の ?v= と一緒に上げる
-const KEY_STORE = 's2t_gemini_api_key';
-const MODE_STORE = 's2t_mode';
-const TEXT_STORE = 's2t_text';
-const DICT_STORE = 's2t_dict';
+const VERSION = '18';        // 更新するときは index.html の ?v= と一緒に上げる
+// 試用版で変更した設定を優先し、未設定の項目は旧版から引き継ぐ。
+function setting(name) {
+  return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
+}
+const KEY_STORE = 's2t_preview_gemini_api_key';
+const MODE_STORE = 's2t_preview_mode';
+const TEXT_STORE = 's2t_live_text';
+const DICT_STORE = 's2t_preview_dict';
 const EXPORT_APP = 'speech2text-live';
-const UNDO_STORE = 's2t_undo';
+let undoText = null; // この画面で直前に消去・整形した本文だけを復元する
 // モデル。設定で選ばなければ（おまかせ）この既定を使う。既定はアプリの更新で変える
 const DEFAULT_MODELS = {
   live: 'gemini-transcribe-live-1',   // 文字起こし
   fast: 'gemini-flash-lite-latest',   // 整える・話題別・要点（速い）。-latest は Google が常に最新版に差し替える
   smart: 'gemini-3.5-flash',          // 議事録・メール（少し遅いが正確）。使えなくなったら fast の既定で行う
 };
-const MODELS_STORE = 's2t_models';
+const MODELS_STORE = 's2t_preview_models';
 let models = {};
-try { models = JSON.parse(localStorage.getItem(MODELS_STORE) || '{}') || {}; } catch (e) { models = {}; }
+try { models = JSON.parse(setting('models') || '{}') || {}; } catch (e) { models = {}; }
 // 文字起こしのモデルが使えなくなったとき（廃止など）の代わり。設定を保存すると元に戻す
 let liveOverride = null;
 const liveTried = new Set();
@@ -45,7 +49,7 @@ const MAX_RETRY = 3;          // 予期しない切断からの再接続の上�
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  text: $('text'), editor: $('editor'), status: $('status'), pad: $('pad'), hint: $('hint'), hintText: $('hintText'),
+  text: $('text'), editor: $('editor'), status: $('status'), pad: $('pad'),
   micBtn: $('micBtn'), copy: $('copy'), clear: $('clear'), save: $('save'), timer: $('timer'),
   tidyBtn: $('tidyBtn'), undoBtn: $('undoBtn'),
   setup: $('setup'), keyInput: $('keyInput'), showKey: $('showKey'), setupErr: $('setupErr'), setupMsg: $('setupMsg'),
@@ -60,7 +64,6 @@ let active = null;            // 音声を送っている接続
 let mode = 'VERBATIM';
 let t0 = 0, timerId = null, sessionStart = 0, rotating = false;
 let retries = [];
-let changedAt = 0;            // 状態が変わった時刻（続けてのタップを無視するため）
 let tidying = false;          // 「整える」の処理中か
 
 // 音声処理の部品はページを開いた時点で読み込んでおき、押した直後から音を拾えるようにする
@@ -85,7 +88,7 @@ function parseDict(raw) {
   rules.sort((a, b) => b[0].length - a[0].length);   // 長い誤りから置き換える
   return { vocab: vocab.slice(0, 1000), rules, total: vocab.length };
 }
-let dict = parseDict(localStorage.getItem(DICT_STORE) || '');
+let dict = parseDict(setting('dict') || '');
 function applyDict(text) {
   let t = text || '';
   for (const [wrong, right] of dict.rules) t = t.split(wrong).join(right);
@@ -130,10 +133,101 @@ function autosave() {
 function saveNow() { clearTimeout(saveTimer); saveTimer = null; try { localStorage.setItem(TEXT_STORE, finalText()); } catch (e) {} }
 
 // ---------- 表示 ----------
+const labels = {
+  connecting: ['接続中', 'タップで接続を中止'],
+  recording: ['● 録音中', 'タップで停止'],
+  finishing: ['文字を確定中…', '']
+};
+const bars = Array.from({length:31}, () => $('meter').appendChild(document.createElement('i')));
+const levels = new Array(bars.length).fill(0);
+function meter(buf) {
+  if (state !== 'recording') return;
+  const samples = new Int16Array(buf);
+  let power = 0;
+  for (const x of samples) power += (x / 32768) ** 2;
+  levels.shift();
+  levels.push(Math.min(1, Math.sqrt(Math.sqrt(power / samples.length)) * 2.3));
+  bars.forEach((bar, i) => { bar.style.height = (4 + levels[i] * 36) + 'px'; });
+}
+function setSize(size) {
+  document.documentElement.style.setProperty('--size', size + 'px');
+  document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', b.dataset.size === size));
+}
+setSize(localStorage.getItem('s2t_preview_size') || '19');
+document.querySelectorAll('[data-size]').forEach(b => {
+  b.onclick = () => { localStorage.setItem('s2t_preview_size', b.dataset.size); setSize(b.dataset.size); };
+});
+// 自動登録の取り消しは、本文の「元に戻す」と独立させる。
+const LEARN_STORE = 's2t_preview_autolearn';
+$('autoLearn').checked = localStorage.getItem(LEARN_STORE) !== 'off';
+$('autoLearn').onchange = () => localStorage.setItem(LEARN_STORE, $('autoLearn').checked ? 'on' : 'off');
+let editOriginal = null;
+let lastLearn = null;
+function clearLearnNotice() {
+  lastLearn = null;
+  $('learnNotice').hidden = true;
+  $('learnMessage').textContent = '';
+}
+$('dismissLearn').onclick = clearLearnNotice;
+$('cancelLearn').onclick = () => {
+  if (!lastLearn) return;
+  const { before, after, inherited } = lastLearn;
+  if (setting('dict') !== after) {
+    clearLearnNotice();
+    setStatus('辞書が変更されています。設定の辞書で確認してください。', true);
+    return;
+  }
+  if (inherited) localStorage.removeItem(DICT_STORE);
+  else localStorage.setItem(DICT_STORE, before);
+  els.dictInput.value = setting('dict') || '';
+  dict = parseDict(els.dictInput.value);
+  showDictCount();
+  clearLearnNotice();
+  setStatus('辞書登録を取り消しました。');
+};
+function finishEditing() {
+  if (!editing) return;
+  const original = editOriginal;
+  editOriginal = null;
+  editing = false;
+  keyboardOpen = false;
+  composing = false;
+  document.body.classList.remove('keyboard');
+  document.body.style.height = '';
+  els.editor.blur();
+  saveNow();
+  if (!original || !$('autoLearn').checked || original === els.editor.value) return;
+  try {
+    const before = setting('dict') || '';
+    const current = parseDict(before);
+    if (current.total >= 1000) return;
+    const words = correctionWords(original, els.editor.value, current.vocab).slice(0, 1000-current.total);
+    if (!words.length) return;
+    const inherited = localStorage.getItem(DICT_STORE) === null;
+    const after = before + (before && !before.endsWith('\n') ? '\n' : '') + words.join('\n');
+    localStorage.setItem(DICT_STORE, after);
+    dict = parseDict(after);
+    els.dictInput.value = after;
+    showDictCount();
+    lastLearn = { before, after, inherited };
+    $('learnMessage').textContent = '辞書に登録しました　' + words.join('、');
+    $('learnNotice').hidden = false;
+  } catch (err) {
+    setStatus('修正した語を辞書に登録できませんでした。', true);
+  }
+}
+let editing = false;
+// 本文は行数に合わせ、下に残った空間を録音再開に使う。長文は本文内でスクロールする。
+function fitTranscript() {
+  const field = els.editor;
+  if (editing || field.hidden) return;
+  const top = field.scrollTop;
+  field.style.height = '0px';
+  field.style.height = field.scrollHeight + 'px';
+  field.scrollTop = top;
+}
+new ResizeObserver(fitTranscript).observe(els.pad);
 function render() {
-  const editing = state === 'idle' && !!els.editor.value;
-  document.body.classList.toggle('editing', editing);
-  els.pad.classList.toggle('editing', editing);
   if (state !== 'idle') {
     const c = committedText(), it = interimText();
     els.text.textContent = c;
@@ -147,38 +241,50 @@ function render() {
   } else {
     els.text.textContent = '';
   }
-  const has = state === 'idle' ? !!els.editor.value : !!(committedText() || interimText());
-  els.hint.classList.toggle('big', !has);
-  const noKey = state === 'idle' && !getKey();
-  els.pad.classList.toggle('nokey', noKey);
-  els.hintText.textContent =
-    state === 'connecting' ? '準備中…' :
-    state === 'recording' ? (has ? 'タップで止める' : '話してください（タップで止める）') :
-    state === 'finishing' ? '仕上げ中…' :
-    noKey ? 'API キーが未設定です。タップして設定してください' : 'タップして話す';
-  if (noKey) setStatus('⚠ API キーが未設定です。右上の歯車、または下の画面をタップして設定してください。', true);
-  else if (els.status.textContent.startsWith('⚠ API キーが未設定')) setStatus('');
   const busy = state !== 'idle';
   const hasText = !!els.editor.value;
-  els.copy.disabled = busy || !hasText;
-  els.clear.disabled = busy || !hasText;
-  els.save.disabled = busy || !hasText;
-  els.tidyBtn.disabled = busy || tidying || !hasText;
-  els.undoBtn.disabled = busy || tidying || !localStorage.getItem(UNDO_STORE);
-  els.micBtn.disabled = tidying;
+  const noKey = !getKey();
+  const length = busy ? els.text.textContent.length : els.editor.value.length;
+  els.editor.hidden = busy || (!hasText && !editing);
+  els.text.hidden = !busy;
+  els.pad.classList.toggle('review', !busy && hasText && !editing);
+  els.pad.classList.toggle('editing', editing);
+  els.pad.classList.toggle('tappable', !editing && !tidying && state !== 'finishing');
+  els.editor.readOnly = tidying;
+  els.micBtn.hidden = tidying || state === 'finishing' || (editing && !hasText);
+  els.micBtn.classList.toggle('empty', !busy && !hasText);
+  els.micBtn.classList.toggle('needsKey', noKey);
+  $('actions').hidden = busy || editing || !hasText;
+  $('moreBtn').disabled = tidying;
+  $('openSetup').hidden = busy || editing || tidying;
+  $('count').textContent = length ? length.toLocaleString('ja-JP') + ' 字' : '';
+  $('meter').hidden = state !== 'recording';
+  const [phase, label] = labels[state] || ['文字起こし', noKey ? 'API キーを設定' : hasText ? 'タップで録音再開' : 'タップで録音開始'];
+  const title = phase;
+  if ($('phase').textContent !== title) $('phase').textContent = title;
+  if ($('micLabel').textContent !== label) $('micLabel').textContent = label;
+  els.tidyBtn.disabled = busy || tidying || !els.editor.value.trim();
+  $('learnNotice').hidden = !lastLearn || editing || busy || tidying;
+  els.undoBtn.hidden = busy || editing || tidying || undoText === null;
+  els.micBtn.disabled = tidying || state === 'finishing';
+  fitTranscript();
 }
-function setStatus(msg, isErr) { els.status.textContent = msg || ''; els.status.className = isErr ? 'err' : ''; }
+function setStatus(msg, isErr) {
+  els.status.textContent = msg || '';
+  els.status.className = isErr ? 'err' : '';
+}
 function setState(s) {
   state = s;
-  changedAt = Date.now();
-  els.pad.classList.toggle('rec', s === 'recording');
-  els.pad.classList.toggle('wait', s === 'connecting' || s === 'finishing');
-  els.pad.setAttribute('aria-label', s === 'recording' ? 'タップで止める' : 'タップして話す');
+  document.body.dataset.state = s;
+  if (s === 'recording') {
+    levels.fill(0);
+    bars.forEach(bar => { bar.style.height = '4px'; });
+  }
   render();
 }
 
 // ---------- 設定 ----------
-function getKey() { return localStorage.getItem(KEY_STORE) || ''; }
+function getKey() { return setting('gemini_api_key') || ''; }
 const inputKey = () => els.keyInput.value.replace(/\s+/g, '');
 const validKey = key => /^AIza[0-9A-Za-z_-]{20,}$/.test(key);
 const selectedModels = () => Object.fromEntries(Object.entries(MODEL_SELECTS).map(([k, sel]) => [k, sel.value]));
@@ -226,7 +332,7 @@ function resetModelList() {
 }
 function openSetup(err) {
   els.keyInput.value = getKey();
-  els.dictInput.value = localStorage.getItem(DICT_STORE) || '';
+  els.dictInput.value = setting('dict') || '';
   showDictCount();
   document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === mode; });
   resetModelList();
@@ -267,7 +373,7 @@ const TEXT_EXCLUDE = /tts|image|banana|embedding|transcribe|robotics|computer-us
 let modelList = null;   // { live: [{id, name}], text: [{id, name}] }
 let paidHidden = 0;     // 出していない「有料枠のみ」のモデルの数
 // 各モデルが、このキーで使えるかの確認結果（1 日とっておく）。ok / paid（有料枠のみ）/ ng（使えない）
-const PROBE_STORE = 's2t_probe';
+const PROBE_STORE = 's2t_preview_probe';
 const PROBE_TTL = 24 * 3600 * 1000;
 function keyTag(key) { let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) | 0; return String(h); }   // キーそのものは保存しない
 let probe = { tag: '', t: 0, res: {} };
@@ -417,6 +523,7 @@ function saveMode() {
   localStorage.setItem(MODE_STORE, mode);
 }
 function saveDictionary() {
+  clearLearnNotice();
   localStorage.setItem(DICT_STORE, els.dictInput.value);
   dict = parseDict(els.dictInput.value);
   showDictCount();
@@ -430,6 +537,7 @@ function saveModels() {
 function saveApiKey(key) {
   if (key) localStorage.setItem(KEY_STORE, key);
   else localStorage.removeItem(KEY_STORE);
+  localStorage.removeItem('s2t_gemini_api_key');
   $('deleteKey').hidden = !key;
   liveOverride = null;
   liveTried.clear();
@@ -455,11 +563,17 @@ $('deleteKey').onclick = () => {
   if (!confirm('この端末から API キーを削除しますか？')) return;
   saveApiKey('');
   showPage('overview');
-  els.setupMsg.textContent = 'この端末からキーを削除しました。';
+  els.setupMsg.textContent = 'この端末から API キーを削除しました。';
 };
 
 // ---------- 設定の書き出し・読み込み ----------
-function stamp() { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; }
+function stamp(withSeconds = false) {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const date = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  const time = `${pad(d.getHours())}${pad(d.getMinutes())}`;
+  return date + '_' + time + (withSeconds ? pad(d.getSeconds()) : '');
+}
 // 共有シート（iPhone は「"ファイル"に保存」で保存先を選べる）、使えなければダウンロード
 async function shareFile(file) {
   try {
@@ -514,16 +628,8 @@ els.importFile.onchange = async () => {
 };
 
 // ---------- コピー・保存・クリア ----------
-// コピーできたことが一目でわかるように、緑のお知らせを出し、コピーボタンを「✓ コピー済み」にする
-let toastTimer = 0;
 function flashCopied(ok, n) {
-  const t = $('toast');
-  t.textContent = ok ? `✓ クリップボードにコピーしました（${n} 字）` : 'コピーできませんでした。文字を長押しして選び、コピーしてください。';
-  t.className = ok ? 'show' : 'show err';
-  els.copy.classList.toggle('done', ok);
-  els.copy.textContent = ok ? '✓ 完了' : 'コピー';
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = ok ? '' : 'err'; els.copy.classList.remove('done'); els.copy.textContent = 'コピー'; }, ok ? 2200 : 4000);
+  setStatus(ok ? '✓ コピー済み（' + n + ' 字）' : 'コピーできませんでした。本文を選択してコピーしてください。', !ok);
 }
 // 古い方法（画面に出さない入力欄を選択してコピー）。navigator.clipboard が使えないときの予備
 function execCopy(text) {
@@ -555,9 +661,10 @@ function copyWhenReady(textPromise, quiet) {
       p = navigator.clipboard.write([item]).then(() => true, () => false);
     } catch (e) { p = null; }
   }
-  if (!p) p = textPromise.then((t) => t ? navigator.clipboard.writeText(t).then(() => true, () => false) : false, () => false);
+  if (!p) p = textPromise.then((t) => t && navigator.clipboard?.writeText ? navigator.clipboard.writeText(t).then(() => true, () => false) : false, () => false);
   if (!quiet) Promise.all([p, textPromise.catch(() => '')]).then(([ok, t]) => {
-    if (ok) { flashCopied(true, (t || '').length); setStatus('文字は編集もできます。'); }
+    if (state !== 'idle' || t !== els.editor.value) return;
+    if (ok) flashCopied(true, (t || '').length);
     else setStatus('自動コピーできませんでした。「コピー」を押してください。', true);
   });
   return p;
@@ -565,15 +672,88 @@ function copyWhenReady(textPromise, quiet) {
 els.copy.onclick = () => { if (els.editor.value) copyNow(els.editor.value); };
 els.copy.addEventListener('pointerdown', (e) => e.preventDefault());   // 編集中にキーボードの選択を崩さない
 els.clear.onclick = () => {
-  if (els.editor.value.length > 200 && !confirm('文字をすべて消しますか？')) return;
-  els.editor.value = ''; localStorage.removeItem(UNDO_STORE); saveNow(); setStatus(''); render();
+  closeSheet();
+  if (!els.editor.value) return;
+  undoText = els.editor.value;
+  els.editor.value = '';
+  saveNow(); setStatus('消去しました。'); render();
 };
-els.save.onclick = async () => {
+// AirDrop でもファイル名を指定できるよう、本文を名前付きファイルで渡す。
+function exportTranscript() {
+  closeSheet();
   const text = els.editor.value;
   if (!text) return;
-  shareFile(new File([text], `文字起こし_${stamp()}.txt`, { type: 'text/plain' }));
-};
-els.editor.addEventListener('input', () => { autosave(); render(); });
+  const name = `文字起こし_${stamp(true)}.txt`;
+  return shareFile(new File([text], name, { type: 'text/plain' }));
+}
+$('share').onclick = exportTranscript;
+els.save.onclick = exportTranscript;
+els.editor.addEventListener('input', e => {
+  undoText = null;
+  if (!els.editor.value && !e.isComposing) saveNow(); else autosave();
+  setStatus('');
+  if (!e.isComposing) render();
+});
+window.addEventListener('pagehide', () => {
+  if (editing) endEditor();
+  saveNow();
+  undoText = null;
+  els.undoBtn.hidden = true;
+});
+// iOS ではソフトウェアキーボードが表示されても 100dvh が変化しない場合がある。
+let keyboardOpen = false;
+let fullHeight = 0;
+let composing = false;
+function endEditor() {
+  if (!editing) return;
+  finishEditing();
+  render();
+}
+// iOS ではキーボードを閉じても入力欄にフォーカスが残ることがある。
+function fitEditor() {
+  const view = window.visualViewport;
+  if (!editing || !view || view.scale !== 1) return;
+  const height = view.height;
+  if (fullHeight - height > 120) keyboardOpen = true;
+  else if (keyboardOpen && fullHeight - height < 60 && !composing) {
+    endEditor();
+    return;
+  }
+  document.body.classList.toggle('keyboard', keyboardOpen);
+  document.body.style.height = height + 'px';
+}
+window.visualViewport?.addEventListener('resize', fitEditor);
+els.editor.addEventListener('compositionstart', () => { composing = true; });
+els.editor.addEventListener('compositionend', () => {
+  composing = false;
+  if (editing) fitEditor();
+});
+els.editor.addEventListener('focus', () => {
+  if (!editing && !tidying && state === 'idle') {
+    fullHeight = window.visualViewport?.height || innerHeight;
+    editOriginal = els.editor.value;
+    editing = true;
+    render();
+  }
+  fitEditor();
+});
+els.editor.addEventListener('blur', () => {
+  // 変換確定時の最後の input を受け取ってから、編集前後を一度だけ比較する。
+  setTimeout(() => {
+    if (document.activeElement !== els.editor) {
+      composing = false;
+      endEditor();
+    }
+  }, 0);
+});
+// マウスで再開ボタンを押した際、click より前に blur で配置が変わるのを防ぐ。
+els.micBtn.addEventListener('mousedown', e => { if (editing) e.preventDefault(); });
+document.body.addEventListener('click', e => {
+  if (editing && !e.target.closest('textarea, button')) endEditor();
+});
+els.editor.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !e.isComposing) endEditor();
+});
 
 // ---------- 整える（文章モデルで、つなぎ言葉・言い直し・句読点を整える） ----------
 const CLEAN_PROMPT = `あなたは音声入力の文字起こしを整える編集者です。次のルールで、渡された文章を整えてください。
@@ -688,16 +868,30 @@ const STYLES = [
     prompt: `この内容を伝える、丁寧で簡潔なメールの本文にしてください。宛名は「○○様」、最初に短いあいさつ、最後に「よろしくお願いいたします。」で結び、署名と件名は付けないでください。必要なら箇条書きを使ってかまいません。\n${COMMON_RULES}` },
 ];
 const sheet = $('sheet');
+const styleIcons = {
+  tidy:'M10 4q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6',
+  topic:'M3 4h18v6H3zM3 14h18v6H3z',
+  point:'M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13',
+  minutes:'M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6m-6 4h6',
+  mail:'M2 5h20v14H2zM2 6l10 8L22 6'
+};
 STYLES.forEach((st) => {
   const b = document.createElement('button');
   b.className = 'sheet-item' + (st.sep ? ' sep' : '');
-  b.setAttribute('role', 'menuitem');
-  b.innerHTML = `<span>${st.label}</span><small>${st.sub}</small>`;
+
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${styleIcons[st.id]}"/></svg><span>${st.label.slice(st.label.indexOf(' ') + 1)}</span><small>${st.sub}</small>`;
   b.onclick = () => { closeSheet(); runStyle(st); };
   $('sheetItems').appendChild(b);
 });
-function openSheet() { sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false'); }
-function closeSheet() { sheet.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true'); }
+function openSheet(more = false) {
+  $('sheetTitle').textContent = more ? 'その他の操作' : '整え方を選択';
+  $('sheetItems').hidden = more;
+  $('moreItems').hidden = !more;
+  $('share').hidden = !navigator.share;
+  sheet.showModal();
+}
+function closeSheet() { sheet.close(); }
+$('moreBtn').onclick = () => openSheet(true);
 $('sheetCancel').onclick = closeSheet;
 sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
 
@@ -729,55 +923,80 @@ function runStyle(st) {
   // 整えた文章をクリップボードへ（タップの処理の中で渡す必要がある）
   const copied = copyWhenReady(job.then((r) => r.text), true);
   job.then(async (r) => {
-    localStorage.setItem(UNDO_STORE, original);
+    if (r.text !== original) undoText = original;
     els.editor.value = r.text;
     saveNow();
     tidying = false; render();
     const ok = await copied;
-    if (ok) flashCopied(true, r.text.length);
+    if (state !== 'idle' || els.editor.value !== r.text) return;
     setStatus(`「${name}」にしました` + (ok ? '（コピー済み）' : '。「コピー」でコピーできます') + '。'
-      + (r.kept ? `${r.kept} か所は内容が変わりすぎたため元のままです。` : '') + '「元に戻す」で戻せます。' + modelNote, !!r.kept || !!modelNote);
+      + (r.kept ? `${r.kept} か所は内容が変わりすぎたため元のままです。` : '') + (undoText === null ? '' : '「元に戻す」で戻せます。') + modelNote, !!r.kept || !!modelNote);
   }).catch((e) => {
     tidying = false; render();
     setStatus(e.message || 'うまくいきませんでした。', true);
   });
 }
 els.undoBtn.onclick = () => {
-  const prev = localStorage.getItem(UNDO_STORE);
+  const prev = undoText;
   if (prev == null) return;
   els.editor.value = prev;
-  localStorage.removeItem(UNDO_STORE);
-  saveNow(); setStatus('整える前に戻しました。'); render();
+  undoText = null;
+  saveNow(); setStatus('元に戻しました。'); render();
 };
 
 // ---------- 録音の開始・停止 ----------
-els.pad.onclick = () => {
-  if (Date.now() - changedAt < 700) return;   // 続けてのタップで、すぐ止まらないようにする
-  if (state === 'recording') { stop(true); return; }
-  if (state === 'idle' && !els.editor.value) start();   // 文字があるときは編集用（録音は下のボタン）
-};
-els.micBtn.onclick = () => { if (state === 'idle') start(); };
+// 停止後は本文のタップとドラッグを標準の編集欄に任せる。
+let touch;
+function recordSurface(target) {
+  return target.closest('#pad') && !target.closest('textarea');
+}
+document.addEventListener('pointerdown', e => {
+  touch = {x:e.clientX, y:e.clientY, state, moved:!e.isPrimary || !recordSurface(e.target)};
+}, {passive:true});
+document.addEventListener('pointermove', e => {
+  if (touch && Math.hypot(e.clientX-touch.x, e.clientY-touch.y) > 10) touch.moved = true;
+}, {passive:true});
+document.addEventListener('pointercancel', () => { touch = null; });
+let attempt = 0;
+els.pad.addEventListener('click', e => {
+  if (!recordSurface(e.target) || tidying || sheet.open || els.setup.open) return;
+  if (state === 'idle' && (editing || els.editor.value) && !e.target.closest('#micBtn')) return;
+  if (e.detail && (!touch || touch.moved || touch.state !== state)) return;
+
+  if (state === 'recording') stop(true);
+  else if (state === 'connecting') stop(false);
+  else if (state === 'idle' && !tidying) {
+    if (!getKey()) { endEditor(); openSetup(); showPage('key'); }
+    else start();
+  }
+});
 
 async function start() {
   const key = getKey();
   if (!key) { openSetup(); return; }
-  els.editor.blur();
+  if (editing) finishEditing();
   base = els.editor.value;
-  localStorage.removeItem(UNDO_STORE);
   sessions = []; active = null; retries = [];
   setStatus('');
+  const id = ++attempt;
   setState('connecting');
   try {
     // AudioContext はタップの処理の中で作る（iOS の制約）
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const resumeP = ctx.resume();
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    resumeP.catch(() => {});
+    const incoming = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (id !== attempt) { incoming.getTracks().forEach(t => t.stop()); return; }
+    stream = incoming;
     await resumeP;
+    if (id !== attempt) return;
     await ctx.audioWorklet.addModule(workletUrl);
+    if (id !== attempt) return;
     node = new AudioWorkletNode(ctx, 'pcm-worklet');
     node.port.onmessage = (e) => { if (state === 'recording' || state === 'connecting') sendAudio(e.data); };
     ctx.createMediaStreamSource(stream).connect(node);
   } catch (e) {
+    if (id !== attempt) return;
     cleanupAudio();
     setState('idle');
     setStatus(e && e.name === 'NotAllowedError' ? 'マイクの使用が許可されていません。設定でマイクを許可してください。' : 'マイクを開始できませんでした：' + (e && e.message || e), true);
@@ -787,12 +1006,13 @@ async function start() {
 }
 
 function stop(byUser) {
-  if (state === 'idle') return;
+  if (state === 'idle' || state === 'finishing') return;
+  attempt++;
   const wasRecording = state === 'recording';
   stopTimer();
   releaseAwake();
   cleanupAudio();
-  if (!wasRecording) { sessions.forEach(closeSession); sessions = []; active = null; setState('idle'); return; }
+  if (!wasRecording) { setStatus(''); sessions.forEach(closeSession); sessions = []; active = null; setState('idle'); return; }
   setState('finishing');
   const waits = sessions.filter((s) => !s.closed).map((s) => finishSession(s));
   const done = Promise.all(waits).then(() => {
@@ -800,14 +1020,16 @@ function stop(byUser) {
     sessions.forEach((s) => { if (s.interim) { s.text = join(s.text, s.interim); s.interim = ''; } });
     const text = committedText();
     sessions.forEach(closeSession); sessions = []; active = null;
+    if (text !== base) undoText = null;
     els.editor.value = text;
     setState('idle');
     saveNow();               // idle になってから保存する（保存するのは編集欄の文章）
     els.editor.scrollTop = els.editor.scrollHeight;
     return text;
   });
-  if (byUser) copyWhenReady(done);
-  else done.then((t) => { if (t) setStatus('止まりました。「コピー」か「保存」を押してください。', true); });
+  if (byUser && (committedText() || interimText() || sessions.some(s => s.pending))) copyWhenReady(done);
+  else if (byUser) done.then(() => setStatus('音声を認識できませんでした。'));
+  else done.then((t) => { if (t) setStatus('止まりました。「コピー」か「その他」を押してください。', true); });
 }
 
 // ---------- 接続（セッション） ----------
@@ -826,6 +1048,7 @@ function openSession(key, onReady) {
   ws.onmessage = async (ev) => {
     let m;
     try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
+    if (s.closed) return;
     if (m.setupComplete) {
       s.ready = true;
       s.queue.forEach((q) => ws.send(q)); s.queue = [];
@@ -854,6 +1077,7 @@ function openSession(key, onReady) {
       const bad = modelFor('live');
       liveTried.add(bad);
       pickLiveAlternative().then((alt) => {
+        if (s !== active) return;
         if (!alt) { stop(false); setStatus(`文字起こしのモデル（${bad}）が使えず、代わりも見つかりませんでした。`, true); return; }
         liveOverride = alt;
         setStatus(`モデル（${bad}）が使えないため、${alt} で続けます。`, true);
@@ -893,6 +1117,7 @@ function openSession(key, onReady) {
 function sendAudio(buf) {
   const s = active;
   if (!s) return;
+  meter(buf);
   const b = new Uint8Array(buf);
   let bin = '';
   for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
@@ -954,36 +1179,15 @@ function stopTimer() { clearInterval(timerId); timerId = null; els.timer.textCon
 async function keepAwake() { try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
 function releaseAwake() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && state === 'recording') stop(false);
+  if (document.hidden && (state === 'recording' || state === 'connecting')) stop(false);
   else if (!document.hidden && state === 'recording') keepAwake();
 });
 
 // ---------- 起動 ----------
-mode = localStorage.getItem(MODE_STORE) || 'VERBATIM';
-els.editor.value = localStorage.getItem(TEXT_STORE) || '';
+mode = setting('mode') || 'VERBATIM';
+// 空文字も保存済みの状態。消去後に旧版の本文を再表示しない。
+els.editor.value = localStorage.getItem(TEXT_STORE) ??
+  (localStorage.getItem('s2t_preview_text') || localStorage.getItem('s2t_text') || '');
 setState('idle');
-if (!getKey()) openSetup();
-if (!navigator.mediaDevices || !window.AudioWorkletNode) setStatus('このブラウザでは使えません。iPhone / iPad の Safari で開いてください。', true);
 
-// ---------- 押した感じ ----------
-// iPhone の Safari は :active が出にくいので、指が触れた瞬間に .pressed を付ける。
-// すぐ離しても見えるよう、最低 150ms は残す。
-(() => {
-  const target = (e) => e.target.closest && e.target.closest('button, .pad');
-  let cur = null, since = 0, timer = 0;
-  const release = () => {
-    if (!cur) return;
-    const el = cur; cur = null;
-    clearTimeout(timer);
-    timer = setTimeout(() => el.classList.remove('pressed'), Math.max(0, 150 - (Date.now() - since)));
-  };
-  document.addEventListener('pointerdown', (e) => {
-    const el = target(e);
-    if (!el || el.disabled) return;
-    if (cur && cur !== el) cur.classList.remove('pressed');
-    clearTimeout(timer);
-    cur = el; since = Date.now(); el.classList.add('pressed');
-  }, { passive: true });
-  ['pointerup', 'pointercancel'].forEach((t) => document.addEventListener(t, release, { passive: true }));
-  document.addEventListener('touchstart', () => {}, { passive: true });   // iOS で :active を効かせるため
-})();
+if (!navigator.mediaDevices || !window.AudioWorkletNode) setStatus('このブラウザでは使えません。iPhone / iPad の Safari で開いてください。', true);
