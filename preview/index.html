@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=3">
 <link rel="apple-touch-icon" href="../icon-180.png">
 <link rel="icon" href="../icon-180.png">
-<link rel="stylesheet" href="preview.css?v=6">
+<link rel="stylesheet" href="preview.css?v=7">
 <style>
   /* 設定画面 */
   #setup { width:100%; max-width:580px; height:100%; max-height:100%; border:0; padding:0;
@@ -79,6 +79,11 @@
   </button>
 </main>
 <footer>
+  <div id="learnNotice" hidden>
+    <span id="learnMessage" role="status"></span>
+    <button id="cancelLearn" aria-label="今回の辞書登録を取り消す">取り消す</button>
+    <button id="dismissLearn" aria-label="通知を閉じる">×</button>
+  </div>
   <div id="feedback">
     <div id="status" role="status"></div>
     <button id="undoBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12"/></svg>元に戻す</button>
@@ -174,6 +179,9 @@
       <button id="resetModels" class="action">すべておまかせに戻す</button>
     </section>
     <section id="dict" hidden>
+      <div class="group">
+        <label class="choice"><input id="autoLearn" type="checkbox"><span>修正した語を自動登録<small>「完了」または録音再開時に修正後の表記を辞書に追加します。登録語は次の文字起こしなどで Google に送られます。</small></span></label>
+      </div>
       <label for="dictInput">正しい表記を1行に1語ずつ入力します。</label>
       <textarea id="dictInput" rows="8" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Qwen&#10;Gemini&#10;株式会社サンプル"></textarea>
       <p class="note" id="dictCount"></p>
@@ -196,6 +204,7 @@
     </section>
   </div>
 </dialog>
-<script src="app.js?v=6"></script>
+<script src="corrections.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

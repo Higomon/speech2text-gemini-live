@@ -106,3 +106,7 @@ body[data-state=recording] #pad { border-color:var(--rec); }
 #pad.review #micBtn { flex:1 0 56px; }
 #pad.editing #micBtn { flex:none; }
 #pad.review #micBtn:active { background:var(--tintBg); }
+#learnNotice { display:flex; align-items:center; margin-top:8px; padding-left:12px; background:var(--tintBg); border-radius:14px; }
+#learnMessage { flex:1; font-size:.9rem; line-height:1.5; padding:6px 0; overflow-wrap:anywhere; max-height:15dvh; overflow:auto; }
+#learnNotice button { flex:none; color:var(--accent); min-height:48px; padding:0 8px; }
+#dismissLearn { min-width:44px; font-size:1.35rem; }

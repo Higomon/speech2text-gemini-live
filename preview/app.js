@@ -157,6 +157,60 @@ setSize(localStorage.getItem('s2t_preview_size') || '19');
 document.querySelectorAll('[data-size]').forEach(b => {
   b.onclick = () => { localStorage.setItem('s2t_preview_size', b.dataset.size); setSize(b.dataset.size); };
 });
+// 自動登録の取り消しは、本文の「元に戻す」と独立させる。
+const LEARN_STORE = 's2t_preview_autolearn';
+$('autoLearn').checked = localStorage.getItem(LEARN_STORE) !== 'off';
+$('autoLearn').onchange = () => localStorage.setItem(LEARN_STORE, $('autoLearn').checked ? 'on' : 'off');
+let editOriginal = null;
+let lastLearn = null;
+function clearLearnNotice() {
+  lastLearn = null;
+  $('learnNotice').hidden = true;
+  $('learnMessage').textContent = '';
+}
+$('dismissLearn').onclick = clearLearnNotice;
+$('cancelLearn').onclick = () => {
+  if (!lastLearn) return;
+  const { before, after, inherited } = lastLearn;
+  if (setting('dict') !== after) {
+    clearLearnNotice();
+    setStatus('辞書が変更されています。設定の辞書で確認してください。', true);
+    return;
+  }
+  if (inherited) localStorage.removeItem(DICT_STORE);
+  else localStorage.setItem(DICT_STORE, before);
+  els.dictInput.value = setting('dict') || '';
+  dict = parseDict(els.dictInput.value);
+  showDictCount();
+  clearLearnNotice();
+  setStatus('辞書登録を取り消しました。');
+};
+function finishEditing() {
+  const original = editOriginal;
+  editOriginal = null;
+  editing = false;
+  els.editor.blur();
+  saveNow();
+  if (!original || !$('autoLearn').checked || original === els.editor.value) return;
+  try {
+    const before = setting('dict') || '';
+    const current = parseDict(before);
+    if (current.total >= 1000) return;
+    const words = correctionWords(original, els.editor.value, current.vocab).slice(0, 1000-current.total);
+    if (!words.length) return;
+    const inherited = localStorage.getItem(DICT_STORE) === null;
+    const after = before + (before && !before.endsWith('\n') ? '\n' : '') + words.join('\n');
+    localStorage.setItem(DICT_STORE, after);
+    dict = parseDict(after);
+    els.dictInput.value = after;
+    showDictCount();
+    lastLearn = { before, after, inherited };
+    $('learnMessage').textContent = '辞書に登録しました　' + words.join('、');
+    $('learnNotice').hidden = false;
+  } catch (err) {
+    setStatus('修正した語を辞書に登録できませんでした。', true);
+  }
+}
 let editing = false;
 // 本文は行数に合わせ、下に残った空間を録音再開に使う。長文は本文内でスクロールする。
 function fitTranscript() {
@@ -206,6 +260,7 @@ function render() {
   if ($('phase').textContent !== title) $('phase').textContent = title;
   if ($('micLabel').textContent !== label) $('micLabel').textContent = label;
   els.tidyBtn.disabled = busy || tidying || !els.editor.value.trim();
+  $('learnNotice').hidden = !lastLearn || editing || busy || tidying;
   els.undoBtn.hidden = busy || editing || tidying || undoText === null;
   els.micBtn.disabled = tidying || state === 'finishing';
   fitTranscript();
@@ -464,6 +519,7 @@ function saveMode() {
   localStorage.setItem(MODE_STORE, mode);
 }
 function saveDictionary() {
+  clearLearnNotice();
   localStorage.setItem(DICT_STORE, els.dictInput.value);
   dict = parseDict(els.dictInput.value);
   showDictCount();
@@ -650,6 +706,7 @@ function fitEditor() {
 window.visualViewport?.addEventListener('resize', fitEditor);
 els.editor.addEventListener('focus', () => {
   if (!editing && !tidying && state === 'idle') {
+    editOriginal = els.editor.value;
     editing = true;
     render();
   }
@@ -852,9 +909,7 @@ $('editBtn').onclick = () => {
     els.editor.focus({preventScroll:true});
     return;
   }
-  editing = false;
-  els.editor.blur();
-  saveNow();
+  finishEditing();
   render();
 };
 
@@ -887,9 +942,7 @@ els.pad.addEventListener('click', e => {
 async function start() {
   const key = getKey();
   if (!key) { openSetup(); return; }
-  if (editing) saveNow();
-  editing = false;
-  els.editor.blur();
+  if (editing) finishEditing();
   base = els.editor.value;
   sessions = []; active = null; retries = [];
   setStatus('');
