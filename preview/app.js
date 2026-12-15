@@ -186,9 +186,14 @@ $('cancelLearn').onclick = () => {
   setStatus('辞書登録を取り消しました。');
 };
 function finishEditing() {
+  if (!editing) return;
   const original = editOriginal;
   editOriginal = null;
   editing = false;
+  keyboardOpen = false;
+  composing = false;
+  document.body.classList.remove('keyboard');
+  document.body.style.height = '';
   els.editor.blur();
   saveNow();
   if (!original || !$('autoLearn').checked || original === els.editor.value) return;
@@ -245,8 +250,6 @@ function render() {
   els.pad.classList.toggle('review', !busy && hasText && !editing);
   els.pad.classList.toggle('editing', editing);
   els.pad.classList.toggle('tappable', !editing && !tidying && state !== 'finishing');
-  $('editBtn').hidden = busy || tidying || (!hasText && !editing);
-  $('editBtn').querySelector('span').textContent = editing ? '完了' : '編集';
   els.editor.readOnly = tidying;
   els.micBtn.hidden = tidying || state === 'finishing' || (editing && !hasText);
   els.micBtn.classList.toggle('empty', !busy && !hasText);
@@ -256,7 +259,7 @@ function render() {
   $('count').textContent = length ? length.toLocaleString('ja-JP') + ' 字' : '';
   $('meter').hidden = state !== 'recording';
   const [phase, label] = labels[state] || ['文字起こし', noKey ? 'API キーを設定' : hasText ? 'タップで録音再開' : 'タップで録音開始'];
-  const title = editing ? '編集中' : phase;
+  const title = phase;
   if ($('phase').textContent !== title) $('phase').textContent = title;
   if ($('micLabel').textContent !== label) $('micLabel').textContent = label;
   els.tidyBtn.disabled = busy || tidying || !els.editor.value.trim();
@@ -690,29 +693,65 @@ els.editor.addEventListener('input', e => {
   if (!e.isComposing) render();
 });
 window.addEventListener('pagehide', () => {
+  if (editing) endEditor();
   saveNow();
   undoText = null;
   els.undoBtn.hidden = true;
 });
 // iOS ではソフトウェアキーボードが表示されても 100dvh が変化しない場合がある。
+let keyboardOpen = false;
+let fullHeight = 0;
+let composing = false;
+function endEditor() {
+  if (!editing) return;
+  finishEditing();
+  render();
+}
+// iOS ではキーボードを閉じても入力欄にフォーカスが残ることがある。
 function fitEditor() {
   const view = window.visualViewport;
-  if (!view || view.scale !== 1 || document.activeElement !== els.editor) {
-    document.body.style.height = '';
+  if (!editing || !view || view.scale !== 1) return;
+  const height = view.height;
+  if (fullHeight - height > 120) keyboardOpen = true;
+  else if (keyboardOpen && fullHeight - height < 60 && !composing) {
+    endEditor();
     return;
   }
-  document.body.style.height = view.height + 'px';
+  document.body.classList.toggle('keyboard', keyboardOpen);
+  document.body.style.height = height + 'px';
 }
 window.visualViewport?.addEventListener('resize', fitEditor);
+els.editor.addEventListener('compositionstart', () => { composing = true; });
+els.editor.addEventListener('compositionend', () => {
+  composing = false;
+  if (editing) fitEditor();
+});
 els.editor.addEventListener('focus', () => {
   if (!editing && !tidying && state === 'idle') {
+    fullHeight = window.visualViewport?.height || innerHeight;
     editOriginal = els.editor.value;
     editing = true;
     render();
   }
   fitEditor();
 });
-els.editor.addEventListener('blur', fitEditor);
+els.editor.addEventListener('blur', () => {
+  // 変換確定時の最後の input を受け取ってから、編集前後を一度だけ比較する。
+  setTimeout(() => {
+    if (document.activeElement !== els.editor) {
+      composing = false;
+      endEditor();
+    }
+  }, 0);
+});
+// マウスで再開ボタンを押した際、click より前に blur で配置が変わるのを防ぐ。
+els.micBtn.addEventListener('mousedown', e => { if (editing) e.preventDefault(); });
+document.body.addEventListener('click', e => {
+  if (editing && !e.target.closest('textarea, button')) endEditor();
+});
+els.editor.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !e.isComposing) endEditor();
+});
 
 // ---------- 整える（文章モデルで、つなぎ言葉・言い直し・句読点を整える） ----------
 const CLEAN_PROMPT = `あなたは音声入力の文字起こしを整える編集者です。次のルールで、渡された文章を整えてください。
@@ -904,19 +943,10 @@ els.undoBtn.onclick = () => {
 };
 
 // ---------- 録音の開始・停止 ----------
-$('editBtn').onclick = () => {
-  if (!editing) {
-    els.editor.focus({preventScroll:true});
-    return;
-  }
-  finishEditing();
-  render();
-};
-
 // 停止後は本文のタップとドラッグを標準の編集欄に任せる。
 let touch;
 function recordSurface(target) {
-  return target.closest('#pad') && !target.closest('#editBtn, textarea');
+  return target.closest('#pad') && !target.closest('textarea');
 }
 document.addEventListener('pointerdown', e => {
   touch = {x:e.clientX, y:e.clientY, state, moved:!e.isPrimary || !recordSurface(e.target)};
@@ -934,7 +964,7 @@ els.pad.addEventListener('click', e => {
   if (state === 'recording') stop(true);
   else if (state === 'connecting') stop(false);
   else if (state === 'idle' && !tidying) {
-    if (!getKey()) { openSetup(); showPage('key'); }
+    if (!getKey()) { endEditor(); openSetup(); showPage('key'); }
     else start();
   }
 });
