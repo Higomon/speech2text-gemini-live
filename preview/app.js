@@ -49,7 +49,7 @@ const MAX_RETRY = 3;          // 予期しない切断からの再接続の上�
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  text: $('text'), editor: $('editor'), status: $('status'), pad: $('pad'), hint: $('hint'), hintText: $('hintText'),
+  text: $('text'), editor: $('editor'), status: $('status'), pad: $('pad'),
   micBtn: $('micBtn'), copy: $('copy'), clear: $('clear'), save: $('save'), timer: $('timer'),
   tidyBtn: $('tidyBtn'), undoBtn: $('undoBtn'),
   setup: $('setup'), keyInput: $('keyInput'), showKey: $('showKey'), setupErr: $('setupErr'), setupMsg: $('setupMsg'),
@@ -134,9 +134,9 @@ function saveNow() { clearTimeout(saveTimer); saveTimer = null; try { localStora
 
 // ---------- 表示 ----------
 const labels = {
-  connecting: ['接続中', '接続を中止'],
-  recording: ['● 録音中', '録音を停止'],
-  finishing: ['文字を確定中', '文字を確定中…']
+  connecting: ['接続中', 'タップで接続を中止'],
+  recording: ['● 録音中', 'タップで停止'],
+  finishing: ['文字を確定中…', '']
 };
 const bars = Array.from({length:31}, () => $('meter').appendChild(document.createElement('i')));
 const levels = new Array(bars.length).fill(0);
@@ -182,18 +182,15 @@ function render() {
   $('editBtn').hidden = busy || tidying || (!hasText && !editing);
   $('editBtn').querySelector('span').textContent = editing ? '完了' : '編集';
   els.editor.readOnly = tidying;
-  els.hint.hidden = editing || !!length;
-  els.hintText.textContent = busy ? (state === 'recording' ? '話してください' : labels[state][0])
-    : noKey ? 'API キーを設定してください' : 'ここをタップして録音開始';
-  $('subHint').textContent = state === 'recording' ? 'ここをタップして停止' : busy ? '' : noKey ? '設定から Gemini のキーを登録できます' : '話した内容がここに表示されます';
+  els.micBtn.hidden = editing || tidying || state === 'finishing';
+  els.micBtn.classList.toggle('empty', !busy && !hasText);
   $('actions').hidden = busy || editing || !hasText;
   $('moreBtn').disabled = tidying;
   $('openSetup').hidden = busy || editing || tidying;
   $('count').textContent = length ? length.toLocaleString('ja-JP') + ' 字' : '';
   $('meter').hidden = state !== 'recording';
-  const [phase, label] = labels[state] || ['文字起こし', noKey ? 'API キーを設定' : hasText ? '続けて話す' : '録音を開始'];
-  const title = editing ? '編集中' : state === 'recording' ? '● 録音中 · タップで停止'
-    : !busy && hasText && !noKey && !tidying ? 'タップで録音再開' : phase;
+  const [phase, label] = labels[state] || ['文字起こし', noKey ? 'API キーを設定' : hasText ? 'タップで録音再開' : 'タップで録音開始'];
+  const title = editing ? '編集中' : phase;
   if ($('phase').textContent !== title) $('phase').textContent = title;
   if ($('micLabel').textContent !== label) $('micLabel').textContent = label;
   els.tidyBtn.disabled = busy || tidying || !els.editor.value.trim();
@@ -835,7 +832,7 @@ $('editBtn').onclick = () => {
 // タップは録音操作、ドラッグはスクロール。ボタンや編集欄の操作には干渉しない。
 let touch;
 function recordSurface(target) {
-  return target.closest('#pad, #meter') && !target.closest('button, textarea');
+  return target.closest('#pad') && !target.closest('#editBtn, textarea');
 }
 document.addEventListener('pointerdown', e => {
   touch = {x:e.clientX, y:e.clientY, state, moved:!e.isPrimary || !recordSurface(e.target)};
@@ -844,20 +841,18 @@ document.addEventListener('pointermove', e => {
   if (touch && Math.hypot(e.clientX-touch.x, e.clientY-touch.y) > 10) touch.moved = true;
 }, {passive:true});
 document.addEventListener('pointercancel', () => { touch = null; });
-for (const surface of [els.pad, $('meter')]) surface.addEventListener('click', e => {
+let attempt = 0;
+els.pad.addEventListener('click', e => {
   if (!recordSurface(e.target) || editing || tidying || sheet.open || els.setup.open) return;
   if (e.detail && (!touch || touch.moved || touch.state !== state)) return;
-  els.micBtn.click();
-});
-let attempt = 0;
-els.micBtn.onclick = () => {
+
   if (state === 'recording') stop(true);
   else if (state === 'connecting') stop(false);
   else if (state === 'idle' && !tidying) {
     if (!getKey()) { openSetup(); showPage('key'); }
     else start();
   }
-};
+});
 
 async function start() {
   const key = getKey();
