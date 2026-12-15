@@ -1,74 +1,109 @@
 'use strict';
 // Speech2Text Live: Gemini Transcribe Live 1 にブラウザから直接つないで、リアルタイムに文字起こしする。
 // API キーはこの端末の localStorage にだけ保存する。
+// 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
+const VERSION = '5';        // 更新するときは index.html の ?v= と一緒に上げる
 const KEY_STORE = 's2t_gemini_api_key';
 const MODE_STORE = 's2t_mode';
+const TEXT_STORE = 's2t_text';
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const MODEL = 'models/gemini-transcribe-live-1';
-const MAX_SEC = 570;          // セッション上限（10 分）の手前で自動停止
-const FINAL_WAIT_MS = 3000;   // 停止後に確定文を待つ上限
+const params = new URLSearchParams(location.search);
+const ROTATE_SEC = Math.max(15, Number(params.get('rot')) || 540); // 接続を切り替える間隔（テスト用に ?rot= で短くできる）
+const FINAL_WAIT_MS = 3000;   // 停止・切り替えの後に確定文を待つ上限
+const MAX_RETRY = 3;          // 予期しない切断からの再接続の上限（30 秒以内）
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  text: $('text'), status: $('status'), pad: $('pad'), hint: $('hint'), hintText: $('hintText'), copy: $('copy'), clear: $('clear'), timer: $('timer'),
+  text: $('text'), editor: $('editor'), status: $('status'), pad: $('pad'), hint: $('hint'), hintText: $('hintText'),
+  micBtn: $('micBtn'), copy: $('copy'), clear: $('clear'), save: $('save'), timer: $('timer'),
   setup: $('setup'), keyInput: $('keyInput'), showKey: $('showKey'), setupErr: $('setupErr'),
 };
 
-let state = 'idle';       // idle | connecting | recording | finishing
-let ws = null, ctx = null, stream = null, node = null, wakeLock = null;
-let ready = false, queue = [];
-let committed = '';       // 確定した文章
-let interim = '';         // 話している途中の文字
-let pendingTurn = false;  // 確定待ちの発話があるか
-let finalWaiters = [];
+let state = 'idle';           // idle | connecting | recording | finishing
+let ctx = null, stream = null, node = null, wakeLock = null;
+let base = '';                // 録音を始める前からある文章（編集済み）
+let sessions = [];            // 接続ごとの { ws, ready, queue, text, interim, pending, waiters, closed }
+let active = null;            // 音声を送っている接続
 let mode = 'VERBATIM';
-let t0 = 0, timerId = null;
+let t0 = 0, timerId = null, sessionStart = 0, rotating = false;
+let retries = [];
+let changedAt = 0;            // 状態が変わった時刻（続けてのタップを無視するため）
 
 // 音声処理の部品はページを開いた時点で読み込んでおき、押した直後から音を拾えるようにする
-const VERSION = '4';        // 更新するときは index.html の ?v= と一緒に上げる
 let workletUrl = 'pcm-worklet.js?v=' + VERSION;
 fetch(workletUrl).then((r) => r.ok ? r.text() : Promise.reject())
   .then((code) => { workletUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' })); })
   .catch(() => {});
 
-// ---------- 表示 ----------
+// ---------- 文章 ----------
 function tidy(s) {
-  // 途中経過に入る日本語の間の空白を詰める
+  // 日本語の間に入る空白を詰める
   return (s || '').replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1');
 }
-function currentText() { return tidy(committed + (interim ? ' ' + interim.trim() : '')).trim(); }
-let changedAt = 0;          // 状態が変わった時刻（続けてのタップを無視するため）
+function join(a, b) {
+  a = a || ''; b = (b || '').trim();
+  if (!b) return a;
+  if (!a) return b;
+  return tidy(a + ' ' + b);
+}
+function spoken() {            // 今回の録音で確定した部分
+  return sessions.reduce((acc, s) => join(acc, s.text), '');
+}
+function committedText() {
+  const sp = spoken();
+  if (!sp) return base;
+  return base ? base.replace(/\s+$/, '') + '\n' + sp : sp;
+}
+function interimText() {
+  for (let i = sessions.length - 1; i >= 0; i--) if (sessions[i].interim) return sessions[i].interim.trim();
+  return '';
+}
+function finalText() { return (state === 'idle' ? els.editor.value : committedText()); }
+
+// 長い録音で文字が消えないよう、数秒ごとに端末に保存する
+let saveTimer = null;
+function autosave() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => { saveTimer = null; try { localStorage.setItem(TEXT_STORE, finalText()); } catch (e) {} }, 2000);
+}
+function saveNow() { clearTimeout(saveTimer); saveTimer = null; try { localStorage.setItem(TEXT_STORE, finalText()); } catch (e) {} }
+
+// ---------- 表示 ----------
 function render() {
-  const has = !!(committed || interim);
-  if (!has) {
-    els.text.textContent = '';
-  } else {
-    els.text.textContent = committed;
-    if (interim) {
+  const editing = state === 'idle' && !!els.editor.value;
+  document.body.classList.toggle('editing', editing);
+  els.pad.classList.toggle('editing', editing);
+  if (state !== 'idle') {
+    const c = committedText(), it = interimText();
+    els.text.textContent = c;
+    if (it) {
       const sp = document.createElement('span');
       sp.className = 'interim';
-      // committed は整形済みなので、つなぎ目の空白だけを詰めて後ろ側を表示する
-      sp.textContent = committed ? tidy(committed + ' ' + interim.trim()).slice(committed.length) : tidy(interim.trim());
+      sp.textContent = c ? tidy(c + ' ' + it).slice(c.length) : tidy(it);
       els.text.appendChild(sp);
     }
     els.text.scrollTop = els.text.scrollHeight;
+  } else {
+    els.text.textContent = '';
   }
-  // 文字が無いときは大きなマイクを中央に、あるときは下に小さく出す
+  const has = state === 'idle' ? !!els.editor.value : !!(committedText() || interimText());
   els.hint.classList.toggle('big', !has);
+  const noKey = state === 'idle' && !getKey();
+  els.pad.classList.toggle('nokey', noKey);
   els.hintText.textContent =
     state === 'connecting' ? '準備中…' :
     state === 'recording' ? (has ? 'タップで止める' : '話してください（タップで止める）') :
     state === 'finishing' ? '仕上げ中…' :
-    !getKey() ? 'API キーが未設定です。タップして設定してください' :
-    (has ? 'タップで新しく話す' : 'タップして話す');
-  const noKey = state === 'idle' && !getKey();
-  els.pad.classList.toggle('nokey', noKey);
+    noKey ? 'API キーが未設定です。タップして設定してください' : 'タップして話す';
   if (noKey) setStatus('⚠ API キーが未設定です。右上の歯車、または下の画面をタップして設定してください。', true);
   else if (els.status.textContent.startsWith('⚠ API キーが未設定')) setStatus('');
   const busy = state !== 'idle';
-  els.copy.disabled = busy || !committed;
-  els.clear.disabled = busy || !committed;
+  const hasText = !!els.editor.value;
+  els.copy.disabled = busy || !hasText;
+  els.clear.disabled = busy || !hasText;
+  els.save.disabled = busy || !hasText;
 }
 function setStatus(msg, isErr) { els.status.textContent = msg || ''; els.status.className = isErr ? 'err' : ''; }
 function setState(s) {
@@ -109,10 +144,10 @@ $('deleteKey').onclick = () => {
   render();
 };
 
-// ---------- クリップボード ----------
+// ---------- コピー・保存・クリア ----------
 async function copyNow(text) {
   try { await navigator.clipboard.writeText(text); setStatus('コピーしました。'); return true; }
-  catch (e) { setStatus('自動コピーできませんでした。「コピー」を押してください。', true); return false; }
+  catch (e) { setStatus('コピーできませんでした。文字を長押しして選択し、コピーしてください。', true); return false; }
 }
 // タップの処理の中で同期的に呼ぶ（iOS は、後で届く文章を Promise で渡す形なら許可する）
 function copyWhenReady(textPromise) {
@@ -120,36 +155,51 @@ function copyWhenReady(textPromise) {
     try {
       const item = new ClipboardItem({ 'text/plain': textPromise.then((t) => new Blob([t], { type: 'text/plain' })) });
       navigator.clipboard.write([item]).then(
-        () => setStatus(committed ? 'コピーしました。貼り付けて使えます。' : ''),
+        () => setStatus(els.editor.value ? 'コピーしました。文字は編集もできます。' : ''),
         () => setStatus('自動コピーできませんでした。「コピー」を押してください。', true));
       return;
     } catch (e) { /* 下の方法へ */ }
   }
   textPromise.then((t) => { if (t) copyNow(t); });
 }
-els.copy.onclick = () => { if (committed) copyNow(committed); };
-els.clear.onclick = () => { committed = ''; interim = ''; setStatus(''); render(); };
+els.copy.onclick = () => { if (els.editor.value) copyNow(els.editor.value); };
+els.clear.onclick = () => {
+  if (els.editor.value.length > 200 && !confirm('文字をすべて消しますか？')) return;
+  els.editor.value = ''; saveNow(); setStatus(''); render();
+};
+els.save.onclick = async () => {
+  const text = els.editor.value;
+  if (!text) return;
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  const name = `文字起こし_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.txt`;
+  const file = new File([text], name, { type: 'text/plain' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: name });   // iPhone は共有シートから「"ファイル"に保存」できる
+      return;
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+};
+els.editor.addEventListener('input', () => { autosave(); render(); });
 
-// ---------- 録音と接続 ----------
+// ---------- 録音の開始・停止 ----------
 els.pad.onclick = () => {
   if (Date.now() - changedAt < 700) return;   // 続けてのタップで、すぐ止まらないようにする
-  if (state === 'idle') start();
-  else if (state === 'recording') stop(true);
+  if (state === 'recording') { stop(true); return; }
+  if (state === 'idle' && !els.editor.value) start();   // 文字があるときは編集用（録音は下のボタン）
 };
-
-function send(obj) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
-function sendAudio(buf) {
-  const b = new Uint8Array(buf);
-  let s = '';
-  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
-  const msg = { realtimeInput: { audio: { data: btoa(s), mimeType: 'audio/pcm;rate=16000' } } };
-  if (ready) send(msg); else queue.push(msg);
-}
+els.micBtn.onclick = () => { if (state === 'idle') start(); };
 
 async function start() {
   const key = getKey();
   if (!key) { openSetup(); return; }
-  committed = ''; interim = ''; pendingTurn = false; ready = false; queue = [];
+  els.editor.blur();
+  base = els.editor.value;
+  sessions = []; active = null; retries = [];
   setStatus('');
   setState('connecting');
   try {
@@ -168,70 +218,8 @@ async function start() {
     setStatus(e && e.name === 'NotAllowedError' ? 'マイクの使用が許可されていません。設定でマイクを許可してください。' : 'マイクを開始できませんでした：' + (e && e.message || e), true);
     return;
   }
-  openSocket(key);
+  active = openSession(key);
 }
-
-function openSocket(key) {
-  ws = new WebSocket(WS_BASE + '?key=' + encodeURIComponent(key));
-  ws.onopen = () => {
-    send({ setup: {
-      model: MODEL,
-      generationConfig: { responseModalities: ['TEXT'] },
-      inputAudioTranscription: { languageCodes: ['ja-JP'], mode },
-    } });
-  };
-  ws.onmessage = async (ev) => {
-    let m;
-    try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
-    if (m.setupComplete) {
-      ready = true;
-      queue.forEach(send); queue = [];
-      setState('recording');
-      startTimer();
-      keepAwake();
-      return;
-    }
-    const sc = m.serverContent;
-    if (!sc) return;
-    if (sc.interimInputTranscription) {
-      interim = sc.interimInputTranscription.text || '';
-      pendingTurn = true;
-      render();
-    }
-    if (sc.inputTranscription) {
-      const t = tidy(sc.inputTranscription.text || '').trim();
-      // 整形ありは「それまでの全文」、そのままは「新しい部分」だけが届く
-      committed = mode === 'SMART' ? t : tidy(committed + ' ' + t).trim();
-      interim = '';
-      pendingTurn = false;
-      render();
-      resolveFinal();
-    }
-  };
-  ws.onclose = (e) => {
-    const wasActive = state === 'recording' || state === 'connecting';
-    ws = null;
-    if (e.code === 1007 || /API key/i.test(e.reason || '')) {
-      stop(false);
-      setStatus('API キーが無効です。設定で正しいキーを入れてください。', true);
-      openSetup('API キーが無効でした。正しいキーを貼り付けてください。');
-    } else if (wasActive) {
-      stop(false);
-      setStatus('接続が切れました（' + e.code + (e.reason ? '：' + e.reason : '') + '）。もう一度押してください。', true);
-    }
-    resolveFinal();
-  };
-  ws.onerror = () => {};
-}
-
-function waitFinal() {
-  return new Promise((resolve) => {
-    if (!pendingTurn) { resolve(); return; }
-    finalWaiters.push(resolve);
-    setTimeout(resolve, FINAL_WAIT_MS);
-  });
-}
-function resolveFinal() { const w = finalWaiters; finalWaiters = []; w.forEach((f) => f()); }
 
 function stop(byUser) {
   if (state === 'idle') return;
@@ -239,24 +227,130 @@ function stop(byUser) {
   stopTimer();
   releaseAwake();
   cleanupAudio();
-  if (!wasRecording || !ws) { closeSocket(); setState('idle'); return; }
+  if (!wasRecording) { sessions.forEach(closeSession); sessions = []; active = null; setState('idle'); return; }
   setState('finishing');
-  send({ realtimeInput: { audioStreamEnd: true } });
-  const done = waitFinal().then(() => {
-    // 確定が届かなかったときは、途中経過までを使う
-    if (interim) { committed = currentText(); interim = ''; }
-    closeSocket();
+  const waits = sessions.filter((s) => !s.closed).map((s) => finishSession(s));
+  const done = Promise.all(waits).then(() => {
+    // 確定が届かなかった部分は、途中経過までを使う
+    sessions.forEach((s) => { if (s.interim) { s.text = join(s.text, s.interim); s.interim = ''; } });
+    const text = committedText();
+    sessions.forEach(closeSession); sessions = []; active = null;
+    els.editor.value = text;
     setState('idle');
-    return committed;
+    saveNow();               // idle になってから保存する（保存するのは編集欄の文章）
+    els.editor.scrollTop = els.editor.scrollHeight;
+    return text;
   });
   if (byUser) copyWhenReady(done);
-  else done.then((t) => { if (t) setStatus('止まりました。「コピー」を押してください。', true); });
+  else done.then((t) => { if (t) setStatus('止まりました。「コピー」か「保存」を押してください。', true); });
 }
 
-function closeSocket() {
-  if (ws) { try { ws.onclose = null; ws.close(1000); } catch (e) {} ws = null; }
-  ready = false; queue = [];
+// ---------- 接続（セッション） ----------
+function openSession(key, onReady) {
+  const s = { ws: null, ready: false, queue: [], text: '', interim: '', pending: false, waiters: [], closed: false };
+  sessions.push(s);
+  const ws = new WebSocket(WS_BASE + '?key=' + encodeURIComponent(key));
+  s.ws = ws;
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ setup: {
+      model: MODEL,
+      generationConfig: { responseModalities: ['TEXT'] },
+      inputAudioTranscription: { languageCodes: ['ja-JP'], mode },
+    } }));
+  };
+  ws.onmessage = async (ev) => {
+    let m;
+    try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
+    if (m.setupComplete) {
+      s.ready = true;
+      s.queue.forEach((q) => ws.send(q)); s.queue = [];
+      sessionStart = Date.now();
+      if (state === 'connecting') { setState('recording'); startTimer(); keepAwake(); }
+      if (onReady) onReady(s);
+      return;
+    }
+    const sc = m.serverContent;
+    if (!sc) return;
+    if (sc.interimInputTranscription) { s.interim = sc.interimInputTranscription.text || ''; s.pending = true; render(); }
+    if (sc.inputTranscription) {
+      const t = tidy(sc.inputTranscription.text || '').trim();
+      // 整形ありは「その接続でのそれまでの全文」、そのままは「新しい部分」だけが届く
+      s.text = mode === 'SMART' ? t : join(s.text, t);
+      s.interim = ''; s.pending = false;
+      render(); autosave();
+      const w = s.waiters; s.waiters = []; w.forEach((f) => f());
+    }
+  };
+  ws.onclose = (e) => {
+    s.closed = true; s.ready = false;
+    const w = s.waiters; s.waiters = []; w.forEach((f) => f());
+    if (e.code === 1007 || /API key/i.test(e.reason || '')) {
+      stop(false);
+      setStatus('API キーが無効です。設定で正しいキーを入れてください。', true);
+      openSetup('API キーが無効でした。正しいキーを貼り付けてください。');
+      return;
+    }
+    // 音声を送っている接続が予期せず切れたら、つなぎ直す（その間の音声はためておく）
+    if (s === active && (state === 'recording' || state === 'connecting')) {
+      const now = Date.now();
+      retries = retries.filter((t) => now - t < 30000);
+      if (retries.length >= MAX_RETRY) {
+        stop(false);
+        setStatus('接続が何度も切れたため止めました（' + e.code + (e.reason ? '：' + e.reason : '') + '）。', true);
+        return;
+      }
+      retries.push(now);
+      if (s.interim) { s.text = join(s.text, s.interim); s.interim = ''; }
+      setStatus('接続が切れたので、つなぎ直しています…');
+      active = openSession(getKey(), () => setStatus(''));
+    }
+  };
+  ws.onerror = () => {};
+  return s;
 }
+
+function sendAudio(buf) {
+  const s = active;
+  if (!s) return;
+  const b = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  const msg = JSON.stringify({ realtimeInput: { audio: { data: btoa(bin), mimeType: 'audio/pcm;rate=16000' } } });
+  if (s.ready && s.ws.readyState === WebSocket.OPEN) s.ws.send(msg);
+  else if (s.queue.length < 3000) s.queue.push(msg);   // 再接続中は最大 5 分ぶんためる
+}
+
+// 音声の送り終わりを伝え、確定文が届くか一定時間たつまで待つ
+function finishSession(s) {
+  return new Promise((resolve) => {
+    if (s.closed || !s.ws || s.ws.readyState !== WebSocket.OPEN) { resolve(); return; }
+    try { s.ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } })); } catch (e) {}
+    if (!s.pending) { resolve(); return; }
+    s.waiters.push(resolve);
+    setTimeout(resolve, FINAL_WAIT_MS);
+  });
+}
+function closeSession(s) {
+  if (s.ws) { try { s.ws.onclose = null; s.ws.close(1000); } catch (e) {} }
+  s.closed = true;
+}
+
+// 10 分の上限の前に、新しい接続を用意してから切り替える（音声は途切れない）
+function rotate() {
+  if (rotating || state !== 'recording' || !active) return;
+  rotating = true;
+  const old = active;
+  openSession(getKey(), (fresh) => {
+    active = fresh;            // ここから音声は新しい接続へ
+    rotating = false;
+    finishSession(old).then(() => {
+      if (old.interim) { old.text = join(old.text, old.interim); old.interim = ''; }
+      closeSession(old);
+      render();
+    });
+  });
+}
+
 function cleanupAudio() {
   if (node) { try { node.port.onmessage = null; node.disconnect(); } catch (e) {} node = null; }
   if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
@@ -267,20 +361,25 @@ function cleanupAudio() {
 function startTimer() {
   t0 = Date.now();
   const tick = () => {
-    const s = Math.floor((Date.now() - t0) / 1000);
-    els.timer.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-    if (s >= MAX_SEC) stop(false);
+    const sec = Math.floor((Date.now() - t0) / 1000);
+    const h = Math.floor(sec / 3600), mm = Math.floor(sec / 60) % 60, ss = sec % 60;
+    els.timer.textContent = (h ? h + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0');
+    if (state === 'recording' && (Date.now() - sessionStart) / 1000 >= ROTATE_SEC) rotate();
   };
   tick();
   timerId = setInterval(tick, 500);
 }
-function stopTimer() { clearInterval(timerId); timerId = null; els.timer.textContent = ''; }
+function stopTimer() { clearInterval(timerId); timerId = null; els.timer.textContent = ''; rotating = false; }
 async function keepAwake() { try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
 function releaseAwake() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'recording') stop(false); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'recording') stop(false);
+  else if (!document.hidden && state === 'recording') keepAwake();
+});
 
 // ---------- 起動 ----------
 mode = localStorage.getItem(MODE_STORE) || 'VERBATIM';
+els.editor.value = localStorage.getItem(TEXT_STORE) || '';
 setState('idle');
 if (!getKey()) openSetup();
 if (!navigator.mediaDevices || !window.AudioWorkletNode) setStatus('このブラウザでは使えません。iPhone / iPad の Safari で開いてください。', true);
