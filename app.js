@@ -3,7 +3,7 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '14';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '15';        // 更新するときは index.html の ?v= と一緒に上げる
 const KEY_STORE = 's2t_gemini_api_key';
 const MODE_STORE = 's2t_mode';
 const TEXT_STORE = 's2t_text';
@@ -205,27 +205,32 @@ const PROBE_TTL = 24 * 3600 * 1000;
 function keyTag(key) { let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) | 0; return String(h); }   // キーそのものは保存しない
 let probe = { tag: '', t: 0, res: {} };
 try { probe = Object.assign(probe, JSON.parse(localStorage.getItem(PROBE_STORE) || '{}')); } catch (e) {}
+// 使えないモデル（有料枠のみ・廃止）は 0.5 秒もかからずに断られる。
+// 使えるモデルは返事に時間がかかることがあるので、1.5 秒たっても断られなければ「使える」とみなして打ち切る
+const PROBE_WAIT = 1500;
 async function probeText(id, key) {
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 15000);   // 遅いモデルで待たされすぎないように（間に合わなければ「使える」扱い）
+  const timer = setTimeout(() => ac.abort(), PROBE_WAIT);
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${id}:generateContent`, {
-      method: 'POST', signal: ac.signal, headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${id}:streamGenerateContent?alt=sse`, {
+      method: 'POST', signal: ac.signal,
+      headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'OK' }] }], generationConfig: { maxOutputTokens: 8 } }) });
-    if (r.ok) return 'ok';
-    const j = await r.json().catch(() => ({}));
-    const msg = (j.error && j.error.message) || '';
+    if (r.ok) { ac.abort(); return 'ok'; }
+    const msg = await r.text().catch(() => '');
     if (r.status === 429 && /limit: 0\b/.test(msg)) return 'paid';
     if (r.status === 429 || r.status >= 500) return 'ok';    // 混雑や一時的な上限は「使える」扱い
     return 'ng';
-  } catch (e) { return null; } finally { clearTimeout(timer); }
+  } catch (e) {
+    return (e && e.name === 'AbortError') ? 'ok' : null;
+  } finally { clearTimeout(timer); }
 }
 function probeLive(id, key) {
   return new Promise((res) => {
     let done = false;
     const ws = new WebSocket(WS_BASE + '?key=' + encodeURIComponent(key));
     const fin = (v) => { if (done) return; done = true; try { ws.close(1000); } catch (e) {} res(v); };
-    setTimeout(() => fin(null), 10000);
+    setTimeout(() => fin('ok'), PROBE_WAIT);   // 断られなければ使える
     ws.onopen = () => ws.send(JSON.stringify({ setup: { model: 'models/' + id, generationConfig: { responseModalities: ['TEXT'] },
       inputAudioTranscription: { languageCodes: ['ja-JP'], mode: 'VERBATIM' } } }));
     ws.onmessage = () => fin('ok');
@@ -243,17 +248,11 @@ async function probeAll(key) {
   modelList.text.forEach((m) => { if (!(m.id in probe.res)) jobs.push(['text', m.id]); });
   if (!jobs.length) { showHiddenNote(); return; }
   const note = $('mProbe');
-  let done = 0, next = 0;
-  note.textContent = `使えるモデルを確かめています… 0/${jobs.length}`;
-  const worker = async () => {
-    while (next < jobs.length) {
-      const [kind, id] = jobs[next++];
-      const v = kind === 'live' ? await probeLive(id, key) : await probeText(id, key);
-      if (v) probe.res[id] = v;
-      done++; note.textContent = `使えるモデルを確かめています… ${done}/${jobs.length}`;
-    }
-  };
-  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+  note.textContent = '使えるモデルを確かめています…';
+  await Promise.all(jobs.map(async ([kind, id]) => {   // 全部いっぺんに確かめる
+    const v = kind === 'live' ? await probeLive(id, key) : await probeText(id, key);
+    if (v) probe.res[id] = v;
+  }));
   localStorage.setItem(PROBE_STORE, JSON.stringify(probe));
   const chosen = {}; Object.entries(MODEL_SELECTS).forEach(([k, sel]) => { chosen[k] = sel.value; });
   fillModelSelects(chosen);
