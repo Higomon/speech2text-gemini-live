@@ -191,9 +191,14 @@ function finishEditing() {
   editOriginal = null;
   editing = false;
   keyboardOpen = false;
+  tapAnchor = null;
+  document.body.style.removeProperty('--view-top');
   composing = false;
   document.body.classList.remove('keyboard');
   document.body.style.height = '';
+  const top = els.editor.scrollTop - parseFloat(getComputedStyle(els.editor).paddingTop);
+  els.editor.style.removeProperty('padding-top');
+  els.editor.scrollTop = Math.max(0, top);
   els.editor.blur();
   saveNow();
   if (!original || !$('autoLearn').checked || original === els.editor.value) return;
@@ -259,6 +264,8 @@ function render() {
   $('moreBtn').disabled = tidying;
   $('openSetup').hidden = busy || editing || tidying;
   $('count').textContent = length ? length.toLocaleString('ja-JP') + ' 字' : '';
+  $('reviewCount').hidden = busy || !hasText;
+  $('reviewCount').textContent = $('count').textContent;
   $('meter').hidden = state !== 'recording';
   const [phase, label] = labels[state] || ['文字起こし', noKey ? 'API キーを設定' : hasText ? 'タップで録音再開' : 'タップで録音開始'];
   const title = phase;
@@ -723,6 +730,36 @@ window.addEventListener('pagehide', () => {
 let keyboardOpen = false;
 let fullHeight = 0;
 let composing = false;
+// タップ前の本文内の位置を記録。文字選択はブラウザに任せ、開いた直後だけ表示位置を補正する。
+let tapAnchor = null;
+els.editor.addEventListener('pointerdown', e => {
+  tapAnchor = null;
+  if (editing || !e.isPrimary) return;
+  const field = els.editor;
+  const rect = field.getBoundingClientRect();
+  tapAnchor = {
+    lineY: field.scrollTop + e.clientY - rect.top,
+    screenY: e.clientY - (window.visualViewport?.offsetTop || 0),
+    top: field.scrollTop, width: rect.width, time: performance.now()
+  };
+}, {passive:true});
+els.editor.addEventListener('pointercancel', () => { tapAnchor = null; });
+els.editor.addEventListener('beforeinput', () => { tapAnchor = null; });
+function keepTappedLine() {
+  const anchor = tapAnchor;
+  if (!anchor || !editing || performance.now() - anchor.time > 950) return;
+  const field = els.editor;
+  const rect = field.getBoundingClientRect();
+  if (Math.abs(rect.width - anchor.width) > 2) return;
+  if (!keyboardOpen) { field.scrollTop = anchor.top; return; }
+  const inset = Math.min(rect.height / 3, parseFloat(getComputedStyle(field).lineHeight) * 1.4);
+  const target = anchor.screenY - rect.top + (window.visualViewport?.offsetTop || 0);
+  const scroll = anchor.lineY - Math.max(inset, Math.min(target, rect.height - inset));
+  // 先頭付近では負のスクロールができない。余白も本文と一緒にスクロールさせる。
+  const space = Math.max(0, Math.min(-scroll, rect.height * .22));
+  field.style.paddingTop = space + 'px';
+  field.scrollTop = scroll + space;
+}
 function endEditor() {
   if (!editing) return;
   finishEditing();
@@ -740,8 +777,16 @@ function fitEditor() {
   }
   document.body.classList.toggle('keyboard', keyboardOpen);
   document.body.style.height = height + 'px';
+  document.body.style.setProperty('--view-top', view.offsetTop + 'px');
+  keepTappedLine();
+  requestAnimationFrame(keepTappedLine);
 }
 window.visualViewport?.addEventListener('resize', fitEditor);
+window.visualViewport?.addEventListener('scroll', () => {
+  if (keyboardOpen && window.visualViewport.scale === 1) {
+    document.body.style.setProperty('--view-top', window.visualViewport.offsetTop + 'px');
+  }
+});
 els.editor.addEventListener('compositionstart', () => { composing = true; });
 els.editor.addEventListener('compositionend', () => {
   composing = false;
