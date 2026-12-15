@@ -13,7 +13,7 @@ const MODE_STORE = 's2t_preview_mode';
 const TEXT_STORE = 's2t_preview_text';
 const DICT_STORE = 's2t_preview_dict';
 const EXPORT_APP = 'speech2text-live';
-const UNDO_STORE = 's2t_preview_undo';
+let undoText = null; // この画面で直前に消去・整形した本文だけを復元する
 // モデル。設定で選ばなければ（おまかせ）この既定を使う。既定はアプリの更新で変える
 const DEFAULT_MODELS = {
   live: 'gemini-transcribe-live-1',   // 文字起こし
@@ -194,7 +194,7 @@ function render() {
   if ($('phase').textContent !== title) $('phase').textContent = title;
   if ($('micLabel').textContent !== label) $('micLabel').textContent = label;
   els.tidyBtn.disabled = busy || tidying || !els.editor.value.trim();
-  els.undoBtn.hidden = busy || editing || tidying || !localStorage.getItem(UNDO_STORE);
+  els.undoBtn.hidden = busy || editing || tidying || undoText === null;
   els.micBtn.disabled = tidying || state === 'finishing';
 }
 function setStatus(msg, isErr) {
@@ -594,7 +594,7 @@ els.copy.addEventListener('pointerdown', (e) => e.preventDefault());   // 編集
 els.clear.onclick = () => {
   closeSheet();
   if (!els.editor.value) return;
-  localStorage.setItem(UNDO_STORE, els.editor.value);
+  undoText = els.editor.value;
   els.editor.value = '';
   saveNow(); setStatus('消去しました。'); render();
 };
@@ -610,11 +610,16 @@ els.save.onclick = async () => {
   shareFile(new File([text], `文字起こし_${stamp()}.txt`, { type: 'text/plain' }));
 };
 els.editor.addEventListener('input', e => {
+  undoText = null;
   if (!els.editor.value && !e.isComposing) saveNow(); else autosave();
   setStatus('');
   if (!e.isComposing) render();
 });
-window.addEventListener('pagehide', saveNow);
+window.addEventListener('pagehide', () => {
+  saveNow();
+  undoText = null;
+  els.undoBtn.hidden = true;
+});
 // iOS ではソフトウェアキーボードが表示されても 100dvh が変化しない場合がある。
 function fitEditor() {
   const view = window.visualViewport;
@@ -796,24 +801,24 @@ function runStyle(st) {
   // 整えた文章をクリップボードへ（タップの処理の中で渡す必要がある）
   const copied = copyWhenReady(job.then((r) => r.text), true);
   job.then(async (r) => {
-    localStorage.setItem(UNDO_STORE, original);
+    if (r.text !== original) undoText = original;
     els.editor.value = r.text;
     saveNow();
     tidying = false; render();
     const ok = await copied;
     if (state !== 'idle' || els.editor.value !== r.text) return;
     setStatus(`「${name}」にしました` + (ok ? '（コピー済み）' : '。「コピー」でコピーできます') + '。'
-      + (r.kept ? `${r.kept} か所は内容が変わりすぎたため元のままです。` : '') + '「元に戻す」で戻せます。' + modelNote, !!r.kept || !!modelNote);
+      + (r.kept ? `${r.kept} か所は内容が変わりすぎたため元のままです。` : '') + (undoText === null ? '' : '「元に戻す」で戻せます。') + modelNote, !!r.kept || !!modelNote);
   }).catch((e) => {
     tidying = false; render();
     setStatus(e.message || 'うまくいきませんでした。', true);
   });
 }
 els.undoBtn.onclick = () => {
-  const prev = localStorage.getItem(UNDO_STORE);
+  const prev = undoText;
   if (prev == null) return;
   els.editor.value = prev;
-  localStorage.removeItem(UNDO_STORE);
+  undoText = null;
   saveNow(); setStatus('元に戻しました。'); render();
 };
 
@@ -904,7 +909,7 @@ function stop(byUser) {
     sessions.forEach((s) => { if (s.interim) { s.text = join(s.text, s.interim); s.interim = ''; } });
     const text = committedText();
     sessions.forEach(closeSession); sessions = []; active = null;
-    if (text !== base) localStorage.removeItem(UNDO_STORE);
+    if (text !== base) undoText = null;
     els.editor.value = text;
     setState('idle');
     saveNow();               // idle になってから保存する（保存するのは編集欄の文章）
