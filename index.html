@@ -37,6 +37,14 @@
   .group > * + * { border-top:1px solid var(--line) !important; }
   .entry svg { width:34px; height:34px; flex:none; padding:6px; border-radius:10px; background:var(--tint); color:var(--bg); }
   .entry::after { content:""; width:7px; height:7px; border:solid var(--sub); border-width:2px 2px 0 0; transform:rotate(45deg); margin:0 4px 0 auto; flex:none; }
+  #setup[data-key-state="saved"] #keyInput {
+    background:rgba(52,199,89,.16); border-color:rgba(48,176,84,.68);
+  }
+  #setup[data-key-state="deleted"] #keyInput {
+    background:rgba(255,59,48,.11); border-color:rgba(255,59,48,.5);
+  }
+  #setup[data-key-state="saved"] #setupMsg { color:var(--success); font-weight:600; }
+  #setup[data-key-state="deleted"] #setupMsg { color:var(--rec); }
   #setup small { display:block; margin-top:3px; color:var(--sub); line-height:1.45; font-size:13px; overflow-wrap:anywhere; }
   #setup .prompt { color:var(--accent); }
   #setup p, #setupMsg, #setupErr, #setup details, .mstat { font-size:14px; line-height:1.6; margin:10px 4px; overflow-wrap:anywhere; }
@@ -159,7 +167,7 @@
     </section>
     <section id="key" hidden>
       <label for="keyInput">Gemini の API キーを貼り付けてください。</label>
-      <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
+      <input id="keyInput" aria-describedby="setupMsg setupErr" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
       <label><input type="checkbox" id="showKey">キーを表示</label>
       <p><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio でキーを取得 ↗</a></p>
       <p class="note">キーはこの端末に保存し、Google への接続に使います。Safari とホーム画面のアプリでは保存場所が異なります。ホーム画面で使う場合は、追加したアイコンから開いて入力してください。</p>
@@ -212,6 +220,6 @@
   </div>
 </dialog>
 <script src="corrections.js?v=18"></script>
-<script src="app.js?v=27"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 // API キーはこの端末の localStorage にだけ保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '26';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '29';        // 更新するときは index.html の ?v= と一緒に上げる
 // 試用版で変更した設定を優先し、未設定の項目は旧版から引き継ぐ。
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
@@ -316,6 +316,15 @@ function updateOverview() {
   $('modelSummary').textContent = n ? `3用途のうち ${n} 件を指定` : 'すべておまかせ';
   $('dictSummary').textContent = parseDict(els.dictInput.value).total + ' 語';
 }
+// 色は端末の保存状態を示す。Google への接続確認は行わない。
+const KEY_DELETED = KEY_STORE + '_deleted';
+function showKeyState(savedMessage = '✓ API キーは保存済みです。') {
+  const saved = getKey();
+  const stored = saved && inputKey() === saved;
+  const deleted = !saved && !inputKey() && localStorage.getItem(KEY_DELETED);
+  els.setup.dataset.keyState = stored ? 'saved' : deleted ? 'deleted' : '';
+  els.setupMsg.textContent = stored ? savedMessage : deleted ? 'API キーは未設定です。' : '';
+}
 function showPage(page) {
   const home = page === 'overview';
   const entry = document.querySelector('[data-page="' + page + '"]');
@@ -325,6 +334,8 @@ function showPage(page) {
   els.exportKey.checked = false;
   els.keyInput.value = getKey();
   $('deleteKey').hidden = !getKey();
+  delete els.setup.dataset.keyState;
+  if (page === 'key') showKeyState();
   $('closeSetup').hidden = !home;
   $('backSetup').hidden = home;
   $('setupTitle').textContent = home ? '設定' : entry.querySelector('span').firstChild.textContent;
@@ -554,6 +565,8 @@ function saveApiKey(key) {
   if (key) localStorage.setItem(KEY_STORE, key);
   else localStorage.removeItem(KEY_STORE);
   localStorage.removeItem('s2t_gemini_api_key');
+  if (key) localStorage.removeItem(KEY_DELETED);
+  else localStorage.setItem(KEY_DELETED, '1');
   $('deleteKey').hidden = !key;
   liveOverride = null;
   liveTried.clear();
@@ -565,6 +578,7 @@ els.dictInput.oninput = saveDictionary;
 els.keyInput.oninput = event => {
   const key = inputKey();
   els.setupErr.textContent = els.setupMsg.textContent = '';
+  showKeyState();
   if (key === getKey()) return;
   // 貼り替え途中の空欄や不完全なキーで登録済みの値を上書きしない。
   const typing = event.inputType === 'insertText' || event.inputType?.startsWith('delete');
@@ -573,12 +587,12 @@ els.keyInput.oninput = event => {
     return;
   }
   saveApiKey(key);
-  els.setupMsg.textContent = 'API キーを保存しました。';
+  showKeyState('✓ API キーを保存しました。');
 };
 $('deleteKey').onclick = () => {
   if (!confirm('この端末から API キーを削除しますか？')) return;
   saveApiKey('');
-  showPage('overview');
+  showPage('key');
   els.setupMsg.textContent = 'この端末から API キーを削除しました。';
 };
 
