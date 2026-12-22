@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex,nofollow">
-<title>Speech2Text Live v55</title>
+<title>Speech2Text Live v56</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=18">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=55">
+<link rel="stylesheet" href="style.css?v=56">
 <style>
   /* 設定画面 */
   #setup { width:100%; max-width:580px; height:100%; max-height:100%; border:0; padding:0;
@@ -58,12 +58,15 @@
   @media (min-width:600px) { #setup { height:min(760px,92dvh); border-radius:22px; } }
   @media (max-width:360px) { #setup h2 { font-size:15px; } .setupBar { padding-inline:8px; } }
 </style>
-<link rel="stylesheet" href="meeting.css?v=54">
+<link rel="stylesheet" href="meeting.css?v=56">
 </head>
 <body>
 <header>
   <button id="library" aria-label="ノート" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
-  <h1>Speech2Text <span>Live</span></h1>
+  <div id="appTitle">
+    <h1>Speech2Text <span>Live</span></h1>
+    <div id="engine" aria-label="文字起こし"></div>
+  </div>
   <span id="reviewCount" hidden></span>
   <button id="openSetup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定</button>
 </header>
@@ -232,7 +235,7 @@
           <li>Safari とホーム画面のアプリでは、キーの保存場所が異なります。</li>
           <li>録音前に参加者の同意を得てください。Google の無料枠では個人情報や機密情報を扱わないでください。</li>
           <li>文字起こし・話者解析・議事録作成に Google を使うと、音声や本文が送信されます。再試行にも利用枠を使います。</li>
-          <li>会議の音声は終了から24時間で期限切れになり、起動・復帰時にも削除します。本文はノートを削除するまで端末に残ります。</li>
+          <li>会議の音声は最後の録音停止から24時間で期限切れになり、起動・復帰時にも削除します。本文はノートを削除するまで端末に残ります。</li>
         </ul>
       </details>
     </section>
@@ -315,10 +318,10 @@
   </div>
 </dialog>
 <script src="corrections.js?v=18"></script>
-<script src="meeting-store.js?v=31"></script>
+<script src="meeting-store.js?v=56"></script>
 <script src="meeting-voice.js?v=54"></script>
-<script src="meeting-ai.js?v=54"></script>
-<script src="app.js?v=55"></script>
-<script src="meeting.js?v=54"></script>
+<script src="meeting-ai.js?v=56"></script>
+<script src="app.js?v=56"></script>
+<script src="meeting.js?v=56"></script>
 </body>
 </html>

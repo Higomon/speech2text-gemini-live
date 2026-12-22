@@ -82,13 +82,27 @@ window.MeetingStore = (() => {
   // 本文は JSON データ。入力時に複製し、保存待ちの間の編集と切り離す。
   // 音声・一時的な照合結果・認証情報は取り消し履歴にも残さない。
   const transient = /^(?:.*api_?key|pcm|audioData|voiceFeatures|embeddings?|candidates)$/i;
-  async function write(meeting, create) {
+  async function write(meeting, create, resume = false) {
     const copy = JSON.parse(JSON.stringify(meeting, (key, value) =>
       transient.test(key) ? undefined : value));
     const { id, title, createdAt, status, samples, expiresAt, audioDeleted, ...content } = copy;
     return transaction(['meta', 'content', 'pcm'], 'readwrite', async (meta, body, pcm) => {
       // save は既存レコードに限定。削除後の遅延応答で会議を再作成しない。
       const row = create ? { id, next: 0, saved: 0 } : await required(meta, id);
+      // 「続けて録音」でマイクが起動した時だけ、最終停止からの保存期限を設定し直す。
+      if (resume) {
+        if (row.status !== 'finished' || status !== 'recording' || samples !== row.samples)
+          throw new Error('録音の再開位置が変わりました');
+        if (row.audioDeleted || expired(row)) {
+          if (copy.audioStart !== samples) throw new Error('保存音声が期限切れです');
+          clearAudio(meta, pcm, row);
+          // 削除済みの区間を復元せず、発言時刻は以前の末尾から続ける。
+          row.saved = samples;
+          row.audioDeleted = false;
+        }
+        if (row.saved !== samples) throw new Error('音声の末尾が一致しません');
+        row.expiresAt = null;
+      }
       // 解析の遅延応答や取り消しでは終了時に決まった期限を延長しない。
       row.expiresAt = row.expiresAt == null ? expiresAt ?? null : Math.min(row.expiresAt, expiresAt ?? Infinity);
       Object.assign(row, { title, createdAt, status, samples });
@@ -229,6 +243,7 @@ window.MeetingStore = (() => {
 
   return {
     create: meeting => write(meeting, true),
+    resume: meeting => write(meeting, false, true),
     save: meeting => write(meeting, false),
     get, list, notes, append, read, length, remove, removeAudio, expire, capacity
   };

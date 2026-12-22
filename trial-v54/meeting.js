@@ -35,6 +35,7 @@ window.Conference = (() => {
   const visible = () => m.turns.filter((t) => !t.deleted);
   const finished = () => m?.status === 'finished';
   const usesGroq = () => m?.engine === 'groq';
+  const hasAudio = t => !m.audioDeleted && t.start != null && t.start >= (m.audioStart || 0);
   const name = (id) => m.names[id] || (usesGroq() && !m.speakerAnalysis ? '話者を指定' : finished() ? '話者不明' : '判定中');
   const voices = () => [
     ...new Set(
@@ -587,8 +588,8 @@ window.Conference = (() => {
       bad: false,
     };
   }
-  async function begin() {
-    if (busy || state !== 'idle' || finished()) return;
+  async function begin(append = false) {
+    if (busy || state !== 'idle' || (finished() && append !== true)) return;
     const groq = m ? usesGroq() : multi && !!groqSettings();
     if (groq && !groqSettings()) {
       openSetup();
@@ -612,6 +613,16 @@ window.Conference = (() => {
       if (multi && (await store.capacity()) < 4 * 1024 * 1024) {
         setStatus('録音用の空き容量が不足しています。', true);
         return;
+      }
+      if (finished()) {
+        if (!m.audioDeleted && m.expiresAt && m.expiresAt <= Date.now()) await expire();
+        if (!(await persist())) return;
+        if (!m.audioDeleted && saved !== m.samples) {
+          setStatus('音声の保存位置が一致しないため、追記できません。', true);
+          return;
+        }
+        tab = false;
+        follow = true;
       }
       if (fresh) {
         const record = create();
@@ -649,6 +660,18 @@ window.Conference = (() => {
   }
   function ready() {
     const a = m;
+    const appending = finished();
+    if (appending) {
+      if (a.audioDeleted || (a.expiresAt && a.expiresAt <= Date.now())) {
+        a.audioStart = saved = a.through = a.samples;
+        if (usesGroq()) a.groqThrough = saved;
+        a.audioDeleted = false;
+      }
+      a.expiresAt = null;
+      a.bad = false;
+      a.version++;
+      if (a.minutes) a.stale = true;
+    }
     session = uid();
     disconnected = false;
     buffer = [];
@@ -657,12 +680,10 @@ window.Conference = (() => {
     a.warning = '';
     a.segments.push({ start: a.samples, at: Date.now(), session });
     pending = Promise.resolve();
-    if (multi) {
-      persist();
-    }
+    if (multi) pending = persist(appending);
     refresh();
   }
-  function persist() {
+  function persist(reopen = false) {
     if (!m || !multi || m.status === 'new') return Promise.resolve(true);
     const a = m;
     clearTimeout(edits);
@@ -671,7 +692,7 @@ window.Conference = (() => {
       a.title = first ? titleFrom(first.text) : '無題の会議';
       $('titleBtn').textContent = finished() ? a.title : '会議名を編集';
     }
-    const saving = store.save(a).then(
+    const saving = (reopen === true ? store.resume(a) : store.save(a)).then(
       () => true,
       () => {
         storageFailure(a);
@@ -864,7 +885,14 @@ window.Conference = (() => {
     render();
   }
 
+  function showEngine() {
+    const groq = m ? usesGroq() : multi && !!groqSettings();
+    const awake = state === 'recording' && wakeLock && !wakeLock.released;
+    const label = (groq ? 'Groq' : 'Gemini Live') + (awake ? ' · 消灯防止中' : '');
+    if ($('engine').textContent !== label) $('engine').textContent = label;
+  }
   function tick() {
+    showEngine();
     if (!m) return;
     if (m.expiresAt && m.expiresAt <= Date.now() && !m.audioDeleted) {
       expire().catch(() => {});
@@ -878,7 +906,7 @@ window.Conference = (() => {
           : state === 'recording'
             ? disconnected
               ? '端末に録音中'
-              : usesGroq() ? '録音中 · Groq' : '録音中'
+              : '録音中'
             : finished()
               ? usesGroq() && !m.speakerAnalysis && !voices().length ? 'Whisper Large V3' : '発言者 ' +
                 voices().length +
@@ -888,13 +916,13 @@ window.Conference = (() => {
                 ? '録音が中断しました'
                 : '一時停止中';
     say(
-      [m.warning, !wakeWarning.hidden ? '自動ロックを防げません。画面を開いたままにしてください。' : '']
+      [m.warning, !wakeWarning.hidden ? '自動ロックを防げません。消灯すると録音が中断します。' : '']
         .filter(Boolean)
         .join(' '),
     );
   }
   function renderSession() {
-    const live = !!m && !finished();
+    const live = !!m && (!finished() || state === 'connecting');
     // 会議の保存音声をそのまま再生。発言が0件でも、認識前の音を確認できる。
     const canListen = audioDebug && state === 'idle' &&
       (multi ? m && saved > 0 && !m.audioDeleted : previewFrames.length > 0);
@@ -926,6 +954,7 @@ window.Conference = (() => {
     for (const id of ['people', 'library', 'openSetup']) $(id).disabled = locked;
     $('meeting').hidden = !m;
     if (!m) {
+      showEngine();
       $('controls').dataset.stage = '';
       $('latest').hidden = true;
       if ($('meter').parentNode !== els.micBtn) els.micBtn.prepend($('meter'));
@@ -941,7 +970,7 @@ window.Conference = (() => {
     $('sessionInfo').hidden = !multi || (live && state !== 'idle' && !m.history.length);
     $('titleBtn').textContent = live && !m.renamed ? '会議名を編集' : m.title;
     $('revert').hidden = !m.history.length;
-    $('tabs').hidden = !finished();
+    $('tabs').hidden = live;
     $('turns').hidden = tab;
     $('summary').hidden = !tab;
     $('transcript').setAttribute('aria-pressed', !tab);
@@ -951,14 +980,14 @@ window.Conference = (() => {
       stage = state + (finished() ? 'end' : retryAudio.length ? 'retry' : '');
     if (c.dataset.stage !== stage) {
       // 完成した発言録は先頭から読む。録音中に過去の発言を見ていた場合は位置を保つ。
-      if (finished()) {
+      if (finished() && !live) {
         if (follow) paper.scrollTop = 0;
         follow = false;
         $('latest').hidden = true;
       }
       c.dataset.stage = stage;
       c.replaceChildren();
-      c.className = finished() ? '' : 'live';
+      c.className = live ? 'live' : '';
       if (state === 'connecting') c.append(button('接続を取り消す', () => stop(false)));
       else if (state === 'finishing') c.append(el('span', '最後の発言を確定しています…'));
       else if (state === 'recording')
@@ -966,10 +995,8 @@ window.Conference = (() => {
       else if (retryAudio.length) c.append(button('未保存の音声を再保存', retryWrites));
       else if (finished())
         c.append(
-          withIcon(
-            button('新規録音', () => home(true)),
-            'mic',
-          ),
+          withIcon(button('続けて録音', () => begin(true), 'continueRecording'), 'mic'),
+          withIcon(button('新規録音', () => home(true, expected)), 'plus'),
           meetingCopyButton(),
           withIcon(button('', more, 'more'), 'more'),
         );
@@ -1121,7 +1148,7 @@ window.Conference = (() => {
       if (container.children[i] !== a) container.insertBefore(a, container.children[i] || null);
       if (multi) {
         const label = name(t.speaker);
-        const playable = finished() && !m.audioDeleted && t.start != null;
+        const playable = finished() && hasAudio(t);
         const key = [label, t.start, t.review, t.excluded, t.alternative, playable].join('|');
         if (a.dataset.key !== key) {
           const time = button(t.start == null ? '時刻不明' : clock(t.start), () => play(t), 'at');
@@ -1241,7 +1268,7 @@ window.Conference = (() => {
     modal('発言を確認');
     const context = el('div', null, 'reviewMeta');
     context.append(el('strong', name(t.speaker)), el('span', t.start == null ? '' : clock(t.start)));
-    if (state === 'idle' && !m.audioDeleted && t.start != null) {
+    if (state === 'idle' && hasAudio(t)) {
       const listen = withIcon(
         button('聞く', () => play(t, listen)),
         'play',
@@ -1347,7 +1374,7 @@ window.Conference = (() => {
   }
   function extraTurnActions(t) {
     modal('その他の操作', false, () => turnActions(t));
-    if (t.speaker && !m.audioDeleted) menuItem('waveform', '同じ声を探す', () => match(t));
+    if (t.speaker && hasAudio(t)) menuItem('waveform', '同じ声を探す', () => match(t));
     if (t.alternative)
       menuItem('text', '再認識した本文', () => {
         modal('再認識された原文');
@@ -2162,7 +2189,7 @@ window.Conference = (() => {
         ? (frames.length * 1600 === (multi ? saved : liveClip?.samples) ? 'Web録音・全体' : 'Web録音・最後の最大10秒') : '');
     } else if (multi && m && !m.audioDeleted && saved) {
       const a = m;
-      const pcm = await store.read(a.id, Math.max(0, saved - 10 * rate), saved);
+      const pcm = await store.read(a.id, Math.max(a.audioStart || 0, saved - 10 * rate), saved);
       if (m === a && !a.audioDeleted && state === 'idle' && !document.hidden && !panel.open) previewPlayer(pcm);
     }
   });
@@ -2184,8 +2211,8 @@ window.Conference = (() => {
       setStatus('要確認に追加しました。録音停止後に再生できます。');
       return;
     }
-    if (m.audioDeleted || t.start == null) {
-      setStatus(m.audioDeleted ? '音声は削除済みです。' : '分割後の正確な時刻はありません。');
+    if (!hasAudio(t)) {
+      setStatus(t.start != null ? '音声は削除済みです。' : '分割後の正確な時刻はありません。');
       return;
     }
     const a = m,
@@ -2193,7 +2220,7 @@ window.Conference = (() => {
     if (listen) listen.disabled = true;
     try {
       await ctx.resume();
-      const pcm = await store.read(a.id, Math.max(0, t.start - rate), Math.min(saved, t.end + rate));
+      const pcm = await store.read(a.id, Math.max(a.audioStart || 0, t.start - rate), Math.min(saved, t.end + rate));
       if (
         a !== m ||
         a.audioDeleted ||
@@ -2255,7 +2282,7 @@ window.Conference = (() => {
       { once: true },
     );
     try {
-      const results = await MeetingVoice.match(a.id, t, visible(), controller.signal);
+      const results = await MeetingVoice.match(a.id, t, visible().filter(hasAudio), controller.signal);
       if (!note.isConnected || m !== a || a.audioDeleted) return;
       note.textContent = results.length
         ? '声の特徴が近い発言です。内容を確認して選んでください。'
@@ -2305,7 +2332,7 @@ window.Conference = (() => {
         const messages = {key:'Groq キーを確認してください。', quota:'Groq の利用上限です。', failed:'Groq に接続できませんでした。'};
         field.append(messages[m.groqError] || '文字起こしが未完了です。', button('再試行', () => analyse(true)));
       }
-    } else if (job) field.textContent = '話者を解析中　' + clock(m.through) + ' / ' + clock(saved);
+    } else if (job) field.textContent = 'Gemini で話者を解析中　' + clock(m.through) + ' / ' + clock(saved);
     else if (!m.audioDeleted && (m.bad || (finished() && m.through < saved))) {
       field.append(
         usesGroq() && !getKey() ? '話者分離には Gemini キーが必要です。' :
@@ -2436,24 +2463,29 @@ window.Conference = (() => {
     }
   }
   async function analyse(retry = false) {
-    if (!m || !multi || m.audioDeleted || job || (m.bad && !retry)) return;
+    if (!m || !multi || m.audioDeleted || job) return;
+    // 話者解析の失敗だけで、追記した区間の Groq 文字起こしまで止めない。
+    const onlyText = m.bad && !retry;
+    if (onlyText && (!usesGroq() || m.groqError || m.groqThrough >= saved)) return;
     const a = m,
       signal = abort.signal;
     job = uid();
     const id = job;
-    a.bad = false;
+    if (!onlyText) a.bad = false;
     let transcribing = usesGroq();
     try {
       if (transcribing) {
         delete a.groqError;
         syncJob();
         await whisperPass(a, signal);
-        if (signal.aborted || m !== a || !finished() || a.groqThrough < saved || !a.speakerAnalysis) return;
+        if (signal.aborted || m !== a || !finished() || a.groqThrough < saved || !a.speakerAnalysis || onlyText) return;
         transcribing = false;
         if (!getKey()) throw Error('Gemini');
       }
       while (!signal.aborted && m === a) {
-        const range = MeetingAI.plan(saved, finished()).find((v) => v.end > a.through);
+        // 追記前の解析が進行中でも、まだ本文のない区間には話者を割り当てない。
+        if (usesGroq() && (!finished() || a.groqThrough < saved)) break;
+        const [range] = MeetingAI.plan(saved, finished(), a.through, a.audioStart || 0);
         if (!range) break;
         syncJob();
         const pcm = await store.read(a.id, range.start, range.end);
@@ -2484,6 +2516,9 @@ window.Conference = (() => {
       if (job === id) {
         job = null;
         syncJob();
+        if (!signal.aborted && m === a && usesGroq() && !a.groqError && !a.audioDeleted &&
+            (!a.expiresAt || a.expiresAt > Date.now()) &&
+            saved - a.groqThrough >= (finished() ? 1 : rate * 12)) analyse();
       }
     }
   }

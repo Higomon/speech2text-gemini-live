@@ -90,12 +90,12 @@ window.MeetingAI = (() => {
   }
 
   // [start, end) のうち2区間目以降の先頭30秒は照合用。
-  function plan(samples, finished = false) {
+  function plan(samples, finished = false, through = 0, audioStart = 0) {
     if (!Number.isSafeInteger(samples) || samples < 0) throw new RangeError('録音時間が不正です。');
     const intervals = [];
-    for (let i = 0; i < samples; i += PERIOD) {
+    for (let i = through; i < samples; i += PERIOD) {
       if (!finished && i + PERIOD > samples) break;
-      intervals.push({ start: Math.max(0, i - OVERLAP), end: Math.min(samples, i + PERIOD) });
+      intervals.push({ start: Math.max(audioStart, i - OVERLAP), end: Math.min(samples, i + PERIOD) });
     }
     return intervals;
   }

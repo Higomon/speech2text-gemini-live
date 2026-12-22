@@ -757,6 +757,18 @@ header {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
 }
+#appTitle h1 { justify-content:center; }
+#engine {
+  display:flex;
+  justify-content:center;
+  color:var(--sub);
+  font-size:12px;
+  font-weight:500;
+  line-height:17px;
+  white-space:nowrap;
+  width:0;
+  min-width:100%;
+}
 #library {
   justify-self: start;
   color: var(--controls);
@@ -874,6 +886,19 @@ body.inSession:not(.recordSession) #sessionInfo {
   color: var(--controls);
   width: 24px;
   height: 24px;
+}
+#controls:not(.live) .continueRecording {
+  flex:1.35;
+  color:var(--accent);
+}
+@media (max-width:600px) {
+  #controls:not(.live) :is(.copyAction,.more) { flex:0 0 46px; }
+  #controls:not(.live) .copyAction span { font-size:0; gap:0; }
+  #controls:not(.live) button { white-space:nowrap; gap:4px; }
+}
+@media (max-width:380px) {
+  #controls:not(.live) { gap:5px; }
+  #controls:not(.live) button:not(.more,.copyAction) svg { display:none; }
 }
 #controls:not(.live) button:active,
 #panel .menuItem:not(.primary):active {

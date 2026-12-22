@@ -3,7 +3,7 @@
 // Gemini キーは端末に、任意の Groq キーは既定でタブ内だけに保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '55';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '56';        // 更新するときは index.html の ?v= と一緒に上げる
 // 試用版で変更した設定を優先し、未設定の項目は旧版から引き継ぐ。
 function setting(name) {
   return localStorage.getItem('s2t_trial54_preview_' + name) ?? localStorage.getItem('s2t_trial54_' + name);
@@ -386,7 +386,7 @@ function render() {
   $('reviewCount').textContent = $('count').textContent;
   $('meter').hidden = state !== 'recording';
   const [phase, label] = labels[state] || ['文字起こし', noKey ? 'API キーを設定' : hasText ? 'タップで録音再開' : 'タップで録音開始'];
-  const title = micTest ? phase + '・マイクテスト' : groq ? '文字起こし · Groq' : phase;
+  const title = micTest ? phase + '・マイクテスト' : phase;
   if ($('phase').textContent !== title) $('phase').textContent = title;
   if ($('micLabel').textContent !== label) $('micLabel').textContent = label;
   els.tidyBtn.disabled = busy || tidying || !els.editor.value.trim();
@@ -1736,6 +1736,7 @@ async function keepAwake() {
       if (wakeLock !== lock) return;
       wakeLock = null;
       wakeWarning.hidden = false;
+      Conference.tick();
       keepAwake();
     }, {once:true});
   } catch {
@@ -1744,7 +1745,7 @@ async function keepAwake() {
       wakeRetryAt = performance.now() + 5000;
     }
   } finally {
-    if (id === attempt) wakePending = false;
+    if (id === attempt) { wakePending = false; Conference.tick(); }
   }
 }
 function releaseAwake() {
