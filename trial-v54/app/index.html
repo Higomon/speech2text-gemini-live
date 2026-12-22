@@ -465,6 +465,40 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 @media(max-width:360px){#panel.deleteConfirm{padding:18px 16px 16px}#panel .deleteTarget{gap:10px}#panel .deleteTarget small{font-size:12px}}
 
 #take[aria-disabled=true]{cursor:default}
+
+/* Keep the live level visible without moving the stop button. */
+#meter{display:flex;align-items:center;justify-content:space-between;flex:0 1 116px;min-width:0;height:32px;color:var(--red)}
+#meter i{width:2%;height:3px;background:currentColor;border-radius:2px}
+.running .status h2,#elapsed{flex:none}
+.captureOptions{min-width:0;display:flex;flex-direction:column;gap:5px;align-items:center}
+#inputChoices{display:flex;width:min(100%,520px);gap:6px;justify-content:center}
+#inputChoices :is(button,.people),#chooseEngine{font-size:14px;min-height:44px;gap:6px;color:var(--blue);font-weight:600;white-space:nowrap}
+#inputChoices :is(button,.people){width:auto;flex:1;max-width:174px;background:none;border:0;border-radius:12px}
+#inputChoices :is(button,.people):active,#chooseEngine:active{background:var(--tint)}
+#inputChoices .people:has(:disabled){color:var(--sub)}
+#inputChoices .people svg:first-child{width:19px;height:19px}
+#inputChoices button:not(:disabled)::after,#chooseEngine:not(:disabled)::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+#noiseFilter[data-cut=true]::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+#chooseEngine{width:106px;background:var(--panel);border-radius:14px;border:1px solid var(--line)}
+#inside .audioOption small{display:block;color:var(--sub);margin-top:3px}
+.audioOption[aria-pressed=true]{color:var(--blue)}
+.audioOption[aria-pressed=true]::after{content:'';width:8px;height:16px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:rotate(45deg);margin-right:8px}
+.lowCut{position:relative;font-weight:500}
+.lowCut::before,.lowCut::after{content:'';position:absolute;border-radius:20px;right:0;width:50px;height:30px;background:var(--line)}
+.lowCut::after{height:26px;width:26px;right:22px;background:white;box-shadow:0 1px 4px #0003}
+.lowCut[aria-checked=true]::before{background:var(--blue)}
+.lowCut[aria-checked=true]::after{right:2px}
+#inputChoices #noiseFilter{flex:1.25}
+@media(max-width:390px),(min-width:680px) and (max-width:799px) and (max-height:480px){
+  #inputChoices,#inputChoices :is(button,.people){font-size:13px;gap:4px}
+  #inputChoices .people{flex:.78}
+  #chooseEngine{width:86px}
+}
+@media(min-width:800px),(min-width:680px) and (max-height:480px){
+  .captureOptions{flex-direction:row;justify-content:center;gap:12px}
+  .captureOptions .modeBar{margin:0;width:min(48%,420px)}
+  #inputChoices{width:auto;flex:1;max-width:420px}
+}
 .modeBar{display:flex;gap:10px;align-items:stretch;width:min(100%,520px);margin:auto;min-width:0}
 .modeBar .modes{flex:1;width:auto}
 .people{display:flex;align-items:center;justify-content:center;gap:6px;position:relative;color:var(--blue);font-weight:600;border-radius:14px;background:var(--panel);border:1px solid var(--line);width:110px;font-size:15px}
@@ -522,11 +556,12 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
     <h1>Speech2Text</h1>
     <button id="openSetup" class="nav" aria-label="設定"><svg aria-hidden="true"><use href="#gear"/></svg></button>
   </header>
-  <div class="modeBar"><div class="modes" id="modes" role="group" aria-label="文字起こしのタイミング">
+  <div class="captureOptions"><div class="modeBar"><div class="modes" id="modes" role="group" aria-label="文字起こしのタイミング">
     <button id="instantMode" aria-pressed="false" aria-label="Live、その場で文字起こし"><span lang="en">Live</span></button>
     <button id="recordMode" aria-pressed="false" aria-label="録音、停止後に文字起こし">録音</button>
   </div>
-  <label class="people">
+  <button id="chooseEngine" hidden></button></div>
+  <div id="inputChoices"><label class="people">
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7.5" r="3.6"/><path d="M2 20c0-7.8 14-7.8 14 0"/><path id="extraPerson" d="M16 4a3.6 3.6 0 0 1 0 7m1 3q5 1 5 6"/></svg>
   <span id="peopleLabel">1人</span>
   <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg>
@@ -542,11 +577,14 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
     <option value="8">8人</option>
   </select>
 </label>
-</div><main id="recorder">
+
+    <button id="pickup" hidden></button>
+    <button id="noiseFilter" hidden></button>
+  </div></div><main id="recorder">
     <div class="status">
       <h2><span id="state">文字起こし</span><span id="provider"></span></h2>
       <button id="fileMode" hidden><svg aria-hidden="true"><use href="#folder"/></svg>音声を読み込む</button>
-      <span id="elapsed" hidden>00:00</span>
+      <span id="meter" aria-hidden="true" hidden></span><span id="elapsed" hidden>00:00</span>
       <div id="actions" hidden>
         <button id="undoBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12"/></svg>元に戻す</button><button id="newNote"><svg aria-hidden="true"><use href="#plus"/></svg>新規</button>
       </div>
@@ -663,7 +701,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
           <li>Safari とホーム画面のアプリでは、キーの保存場所が異なります。</li>
           <li>録音前に参加者の同意を得てください。Google の無料枠では個人情報や機密情報を扱わないでください。</li>
           <li>Live は Google に音声と辞書を送信します。録音とファイルは画面に表示したサービスに送信します。</li>
-          <li>複数人の音声は話者分離のため Google にも送信します。整形・議事録作成時は本文や発言、辞書を Google に送信します。ノートはこの端末に保存されます。話者分離用の音声は完了時に削除し、未完了の場合は24時間で期限切れになり、起動・復帰時に削除します。文字起こし自体の再試行は画面を閉じるまで可能です。</li>
+          <li>人数を変更できるよう、録音中は音声を一時保持します。停止時に複数人または自動を選んでいると、今回の録音全体を話者分離のため Google にも送信します。整形・議事録作成時は本文や発言、辞書を Google に送信します。ノートはこの端末に保存されます。話者分離用の音声は完了時に削除し、未完了の場合は24時間で期限切れになり、起動・復帰時に削除します。文字起こし自体の再試行は画面を閉じるまで可能です。</li>
         </ul>
       </details>
     </section>
@@ -1531,9 +1569,9 @@ async function connectMicrophone(id, onBlock, onInterrupt, compare = false) {
   if (id !== attempt) return;
   const systemGain = room && stream.getAudioTracks()[0]?.getSettings?.().autoGainControl === true;
   node = new AudioWorkletNode(ctx, 'pcm-worklet', {
-    processorOptions: { rawMic, room, systemGain, compare, debug: audioDebug && !compare, pickup: 'auto',
+    processorOptions: { rawMic, room, systemGain, compare, debug: audioDebug && !compare, pickup: pickup,
       // Android の自動ゲインは引き続きオフ。原音・端末補正・比較用の経路はそのまま。
-      filters: null }
+      filters: micFilters() }
   });
   node.port.onmessage = (e) => { if (id === attempt) onBlock(e.data); };
   ctx.createMediaStreamSource(stream).connect(node);
@@ -1836,22 +1874,61 @@ function selectedPeople(){
   const saved=localStorage.getItem(HOME+'people');
   return /^(auto|[1-8])$/.test(saved)?saved:'1';
 }
+// The last choice covers the current take only. Prior audio is never re-sent.
+function meetingFor(people,previous){
+  if(people==='1')return null;
+  const samples=(previous?.seconds||0)*RATE;
+  const m=previous?.meeting?structuredClone(previous.meeting):{
+    samples,pending:[],names:{},turns:previous?.text?
+      [{text:previous.text,start:0,end:samples,speaker:null,review:true}]:[]
+  };
+  m.people=people;
+  delete m.minutes;
+  return m;
+}
+function appendSoloToMeeting(){
+  const previous=job.previous?.meeting;
+  if(!previous)return null;
+  const text=job.parts.map(p=>join(p.text,p.interim)).filter(Boolean).join('\n\n');
+  const samples=previous.samples+job.samples;
+  const turn={text,start:previous.samples,end:samples,speaker:null,review:true};
+  const m={...previous,people:'1',samples,turns:[...previous.turns,turn]};
+  delete m.minutes;
+  return m;
+}
+function canChangePeople(){
+  return job?job.phase==='recording':!current&&!tidying&&!analysis;
+}
 $('people').onchange=()=>{
-  if(job||current)return;
-  localStorage.setItem(HOME+'people',$('people').value);
-  notice='';render();
+  const people=$('people').value;
+  if(!canChangePeople()||!people){showMeeting();return;}
+  if(job){
+    if(job.provider==='groq'&&people!=='1'&&!keyFor('google')){
+      notice='複数人の話者分離には Gemini キーが必要です。';
+      render();return;
+    }
+    job.people=people;
+    job.meeting=meetingFor(people,job.previous);
+    // A Live final may already have created current. Refresh its metadata too.
+    saveNote();
+  }
+  notice='';
+  try{localStorage.setItem(HOME+'people',people);}
+  catch{notice='人数の設定を保存できませんでした。';}
+  render();
 };
 function speakerHint(id){
   return id==='groq'?'Groq で文字起こし、Google で話者を分けます。':'停止後に Google で話者を分けます。';
 }
 function trackBlock(part,buffer){
-  if(job.people==='1')return;
-  job.blocks.push(buffer);
+  // Retain the same PCM references until stop, even when starting solo.
+  // Only multi-speaker takes go to the persistent analysis queue.
+  if(job.phase==='recording'||job.meeting)job.blocks.push(buffer);
   job.samples+=buffer.byteLength/2;
   part.endSample=job.samples;
 }
 function liveRow(part,input,text){
-  if(job.people==='1'||!text)return;
+  if(!text)return;
   if(mode==='SMART')part.rows=[];
   const from=input?.speechStartOffsetMs,to=input?.speechEndOffsetMs;
   const start=Number.isFinite(from)?part.start+Math.round(from*RATE/1000):part.rows.at(-1)?.end??part.start;
@@ -2054,7 +2131,7 @@ function drawMeeting(m){
 function showMeeting(){
   const people=job?.people||selectedPeople();
   $('people').value=people;
-  $('people').disabled=!!job||!!current;
+  $('people').disabled=!canChangePeople();
   $('peopleLabel').textContent=people==='auto'?'自動':people+'人';
   $('extraPerson').style.display=people==='1'?'none':'';
   const m=!job&&current?.meeting;
@@ -2097,6 +2174,111 @@ function markEdited(){
     current.meeting.edited=true;
     delete current.meeting.minutes;
   }
+}
+// Use the same worklet and saved filter preferences as the original recorder.
+const noiseKey='s2t_trial54_preview_noise_filters';
+const humNames={auto:'自動','50':'50 Hz','60':'60 Hz',off:'オフ'};
+const pickupNames={auto:'自動',near:'近く',wide:'広め',raw:'原音'};
+let pickup='auto';
+const filters={hum:'auto',lowCut:false};
+try {
+  const saved=JSON.parse(localStorage.getItem(noiseKey)??localStorage.getItem('s2t_preview_noise_filters'));
+  if(Object.keys(humNames).includes(saved?.hum)){
+    filters.hum=saved.hum;
+    filters.lowCut=saved.lowCut===true;
+  }
+} catch {}
+function micFilters(){
+  return micTest||deviceMic?null:{...filters};
+}
+function showAudioControls(){
+  const busy=tidying||!!job&&job.phase!=='recording';
+  const raw=pickup==='raw';
+  $('pickup').hidden=!roomMic;
+  $('pickup').disabled=busy;
+  $('pickup').textContent='集音 '+pickupNames[pickup];
+  const noise=$('noiseFilter');
+  noise.hidden=!micFilters();
+  noise.disabled=busy||raw;
+  noise.textContent=raw?'ノイズ オフ':filters.hum==='off'&&filters.lowCut?'低音 120Hz':'ノイズ '+humNames[filters.hum];
+  noise.dataset.cut=String(!raw&&filters.lowCut);
+  noise.setAttribute('aria-label',raw?'原音のためノイズ除去オフ':
+    noise.textContent+(filters.lowCut?'、低音カット120 Hz':''));
+  const engine=$('chooseEngine');
+  engine.hidden=timing!=='record';
+  engine.disabled=!!job||tidying;
+  engine.textContent=label[job?.provider||provider('record')];
+  engine.setAttribute('aria-label','録音後の文字起こし、現在は'+engine.textContent);
+}
+function audioOptions(title,choices,selected,apply){
+  openSheet(title);
+  for(const [key,name,detail] of choices){
+    const b=button(inside,'option audioOption','',()=>{sheet.close();apply(key);});
+    const text=document.createElement('span');
+    text.className='row-text';
+    for(const [tag,value] of [['b',name],['small',detail]]){
+      const line=document.createElement(tag);line.textContent=value;text.append(line);
+    }
+    b.append(text);
+    b.setAttribute('aria-pressed',String(key===selected));
+  }
+}
+$('chooseEngine').onclick=()=>{
+  if(job||tidying||timing!=='record')return;
+  audioOptions('録音後の文字起こし',[
+    ['groq','Groq','Whisper Large V3'],
+    ['google','Gemini','Transcribe 1']
+  ],provider('record'),key=>{
+    if(job||tidying)return;
+    try{localStorage.setItem(MEETING_ENGINE,key==='google'?'gemini':'groq');notice='';}
+    catch{notice='文字起こしの設定を保存できませんでした。';}
+    render();
+  });
+};
+$('pickup').onclick=()=>audioOptions('集音範囲',[
+  ['auto','自動','声の大きさに合わせて調整'],
+  ['near','近く','周囲の小さな音を抑える'],
+  ['wide','広め','離れた人の声も拾う'],
+  ['raw','原音','音量補正とノイズ除去をオフ']
+],pickup,key=>{
+  pickup=key;
+  node?.port.postMessage(key);
+  showAudioControls();
+});
+function applyFilters(){
+  node?.port.postMessage({filters:micFilters()});
+  showAudioControls();
+  try{localStorage.setItem(noiseKey,JSON.stringify(filters));}
+  catch{notice='ノイズ設定を保存できませんでした。';render();}
+}
+$('noiseFilter').onclick=()=>{
+  audioOptions('ノイズ除去',[
+    ['auto','自動','持続するハム音や機械音を検出'],
+    ['50','50 Hz','50・100・150 Hz などを抑える'],
+    ['60','60 Hz','60・120・180 Hz などを抑える'],
+    ['off','オフ','ハム音をそのまま残す']
+  ],filters.hum,key=>{filters.hum=key;applyFilters();});
+  const cut=button(inside,'option lowCut','低音カット 120 Hz',()=>{
+    filters.lowCut=!filters.lowCut;
+    cut.setAttribute('aria-checked',String(filters.lowCut));
+    applyFilters();
+  });
+  cut.setAttribute('role','switch');
+  cut.setAttribute('aria-checked',String(filters.lowCut));
+};
+
+// Each bar is 100 ms of the actual PCM sent for transcription, including silence.
+const meterBars=Array.from({length:31},()=>$('meter').appendChild(document.createElement('i')));
+const levels=new Float32Array(meterBars.length);
+function updateMeter(buffer){
+  let power=0;
+  if(buffer){
+    const pcm=new Int16Array(buffer);
+    for(let i=0;i<pcm.length;i++)power+=pcm[i]*pcm[i];
+    levels.copyWithin(0,1);
+    levels[levels.length-1]=Math.min(1,Math.sqrt(Math.sqrt(power/(pcm.length||1))/32768)*2.3);
+  }else levels.fill(0);
+  meterBars.forEach((bar,i)=>bar.style.height=(3+levels[i]*29)+'px');
 }
 // Home owns only its mode and notes. The production draft remains independent.
 const HOME = 's2t_home_', RATE = 16000;
@@ -2156,7 +2338,8 @@ function saveNote() {
   const text=content();
   if (!text || text === job.previous?.text) return;
   undoText=null;discardUndoAudio();
-  current={...(job.meeting?{meeting:job.meeting}:{}),id:job.id,date:job.previous?.date||job.startedAt,text,seconds:job.seconds,title:job.previous?.title};
+  const meeting=job.meeting||appendSoloToMeeting();
+  current={...(meeting?{meeting}:{}),id:job.id,date:job.previous?.date||job.startedAt,text,seconds:job.seconds,title:job.previous?.title};
   persistNote();
 }
 function newId(){return HOME+'note_'+crypto.randomUUID();}
@@ -2226,6 +2409,8 @@ function render() {
   $('state').textContent=running?'録音中':busy?'処理中':needsSetup?missing.map(keyName).join('・')+' キー未設定':'文字起こし';
   $('provider').textContent=needsSetup?'':label[id];
   $('elapsed').hidden=!running;
+  $('meter').hidden=!running;
+  showAudioControls();
   $('fileMode').hidden=timing!=='record'||!!job||!!current||locked;
   const editingSurface=!!current&&!job;
   $('take').hidden=editingSurface;
@@ -2244,7 +2429,7 @@ function render() {
   showMeeting();syncTextActions();
   $('hint').dataset.error=String(!!(notice||storageWarning));
   $('hint').textContent=storageWarning||notice||(busy?'':running?
-    (id==='live'?'':'この区間は停止後に文字起こしします。'):
+    (id==='groq'&&job.people!=='1'?speakerHint(id):id==='live'?'':'この区間は停止後に文字起こしします。'):
     current?(current.legacy?'編集・整形・追記は新しいノートに保存します。':''):selectedPeople()!=='1'?speakerHint(id):timing==='instant'?'話した言葉をその場で文字にします。':'録音を止めると、全文を文字にします。');
   if(needsSetup&&!storageWarning){
     $('hint').dataset.error='false';
@@ -2382,6 +2567,7 @@ function rotateLive(part) {
 }
 function capture(buffer) {
   if(job?.phase!=='recording')return;
+  updateMeter(buffer);
   const p=job.parts.at(-1);
   trackBlock(p,buffer);
   if(p.id!=='live'||!p.ready)p.buffers.push(buffer);
@@ -2402,8 +2588,7 @@ $('recordMode').onclick=()=>select('record');
 function prepare(id,progress) {
   notice='';
   const people=selectedPeople();
-  const meeting=people==='1'?null:structuredClone(current?.meeting||{people,samples:0,pending:[],turns:[],names:{}});
-  if(meeting)delete meeting.minutes;
+  const meeting=meetingFor(people,current);
   noteView='body';analysisNotice='';
   job={people,meeting,blocks:[],samples:0,id:current&&!current.legacy?current.id:newId(),startedAt:Date.now(),previous:current,seconds:current?.seconds||0,
     provider:id,phase:'starting',progress,parts:[],reconnects:0};
@@ -2425,6 +2610,7 @@ async function start() {
       ++attempt;cleanupAudio();releaseScreen();job=null;render();return;
     }
     job.phase='recording';
+    updateMeter();
     addPart(id);
     const start=performance.now();
     function tick() {
@@ -2444,6 +2630,7 @@ async function stop() {
   if(!job||!['starting','recording'].includes(job.phase))return;
   ++attempt;clearInterval(job.timer);
   job.phase='finishing';job.progress='文字を確定中…';
+  if(!job.meeting)job.blocks=[];
   cleanupAudio();render();
   await Promise.all(job.parts.map(p=>p.end?.()));
   await processRecording();
