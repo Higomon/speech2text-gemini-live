@@ -3,7 +3,7 @@
 // Gemini キーは端末に、任意の Groq キーは既定でタブ内だけに保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '57';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '58';        // 更新するときは index.html の ?v= と一緒に上げる
 // 試用版で変更した設定を優先し、未設定の項目は旧版から引き継ぐ。
 function setting(name) {
   return localStorage.getItem('s2t_trial54_preview_' + name) ?? localStorage.getItem('s2t_trial54_' + name);
@@ -1353,7 +1353,9 @@ async function connectMicrophone(id, onBlock, onInterrupt, compare = false) {
     ].filter(Boolean).join(' ・ ');
   }
   node = new AudioWorkletNode(ctx, 'pcm-worklet', {
-    processorOptions: { rawMic, room, systemGain, compare, debug: audioDebug && !compare, pickup: Conference.pickup() }
+    processorOptions: { rawMic, room, systemGain, compare, debug: audioDebug && !compare, pickup: Conference.pickup(),
+      // Android の自動ゲインは引き続きオフ。原音・端末補正・比較用の経路はそのまま。
+      filters: compare ? null : Conference.filters() }
   });
   node.port.onmessage = (e) => { if (id === attempt) onBlock(e.data); };
   ctx.createMediaStreamSource(stream).connect(node);

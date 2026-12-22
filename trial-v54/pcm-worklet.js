@@ -1,3 +1,116 @@
+// 16 kHz の送信音とは別に、検出だけを 4 kHz・300 ms で行う。
+// 50/60 Hz と倍音、回転機器の連続音を追跡。音声自体は待たせない。
+class HumFilter {
+  constructor(mode = 'auto') {
+    this.tones = Array.from({length: 8}, () => ({hz:0, level:0, hits:0, missed:0, on:false, z1:0, z2:0, mix:0}));
+    if (mode === '50' || mode === '60') {
+      this.tones.forEach((t, i) => { t.hz = Number(mode) * (i + 1); t.on = true; });
+      return;
+    }
+    this.input = new Float32Array(1612);
+    this.frame = new Float32Array(1200);
+    this.window = Float32Array.from(this.frame, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / this.frame.length));
+    this.amp = new Float64Array(183);
+    this.coeff = Float64Array.from(this.amp, (_, k) => 2 * Math.cos(2 * Math.PI * k / this.frame.length));
+    this.pos = 0;
+  }
+  detect() {
+    const a = this.amp, x = this.frame;
+    // Hann 窓 + Goertzel 法。約3.33 Hz ごとに振幅を測り、隣の2点から中心周波数を補間。
+    for (let k = 8; k < a.length; k++) {
+      const c = this.coeff[k];
+      let u = 0, v = 0;
+      for (let j = 0; j < x.length; j++) {
+        const next = x[j] + c * u - v;
+        v = u;
+        u = next;
+      }
+      a[k] = Math.sqrt(u*u + v*v - c*u*v);
+    }
+    for (const t of this.tones) t.missed++;
+    for (let k = 10; k <= 180; k++) {
+      const peak = a[k], l = a[k-1], r = a[k+1];
+      if (peak < .003 || peak <= l || peak < r || peak < 3 * Math.min(a[k-2], a[k+2]) ||
+          peak < 1.45 * Math.max(a[k-2], a[k+2])) continue;
+      const hz = (k + 2 * (r - l) / (l + 2 * peak + r)) * (4000 / x.length);
+      let tone, free;
+      for (const t of this.tones) {
+        if (!t.hits) free = t;
+        else if (Math.abs(t.hz - hz) < 1) tone = t;
+      }
+      const t = tone || free;
+      if (!t || !t.missed) continue;
+      // 音程と音量が安定している間だけ学習。会話で一時的に隠れても再調整しない。
+      if (t.hits && (peak > t.level * 1.65 || peak < t.level / 1.65)) continue;
+      t.missed = 0;
+      t.hz += (t.hits ? .35 : 1) * (hz - t.hz);
+      t.level += (t.hits ? .25 : 1) * (peak - t.level);
+      const mains = Math.abs(t.hz - Math.round(t.hz/50)*50) < 1 ||
+                    Math.abs(t.hz - Math.round(t.hz/60)*60) < 1;
+      if (++t.hits >= (mains ? 3 : 4)) t.on = true;
+    }
+    for (const t of this.tones) {
+      if (t.missed >= 7) t.on = false;
+      if (!t.on && t.missed) t.hits = 0;
+    }
+  }
+  analyze(x) {
+    // 4点移動平均を4段重ねた係数で間引き、高音の折り返しによる誤検出を抑える。
+    const s = this.input;
+    s.set(x, 12);
+    for (let i = 0; i < x.length; i += 4) {
+      const sum = s[i]+s[i+12] + 4*(s[i+1]+s[i+11]) + 10*(s[i+2]+s[i+10]) +
+        20*(s[i+3]+s[i+9]) + 31*(s[i+4]+s[i+8]) + 40*(s[i+5]+s[i+7]) + 44*s[i+6];
+      this.frame[this.pos] = sum * this.window[this.pos] / 256;
+      this.pos++;
+    }
+    s.copyWithin(0, x.length);
+    if (this.pos === this.frame.length) {
+      this.detect();
+      this.pos = 0;
+    }
+  }
+  apply(x) {
+    if (this.frame) this.analyze(x);
+    const b = 1 / (1 + Math.tan(Math.PI * 6 / 16000));
+    for (const t of this.tones) {
+      if (!t.on && !t.mix) continue;
+      // 約6 Hz幅のノッチ。オン・オフの境目は20 msかけて滑らかに切り替える。
+      const c = -2 * b * Math.cos(2 * Math.PI * t.hz / 16000);
+      let z1 = t.z1, z2 = t.z2, mix = t.mix;
+      for (let i = 0; i < x.length; i++) {
+        const y = b * x[i] + z1;
+        z1 = z2 + c * (x[i] - y);
+        z2 = b * x[i] - (2*b - 1) * y;
+        mix = t.on ? Math.min(1, mix + 1/320) : Math.max(0, mix - 1/320);
+        x[i] += mix * (y - x[i]);
+      }
+      t.mix = mix;
+      t.z1 = mix ? z1 : 0;
+      t.z2 = mix ? z2 : 0;
+    }
+  }
+}
+
+class LowCut {
+  constructor(hz) {
+    const k = Math.tan(Math.PI * hz / 16000);
+    this.b = 1 / (1 + Math.SQRT2 * k + k * k);
+    this.a1 = 2 * (k * k - 1) * this.b;
+    this.a2 = (1 - Math.SQRT2 * k + k * k) * this.b;
+    this.z1 = this.z2 = 0;
+  }
+  apply(x) {
+    for (let i = 0; i < x.length; i++) {
+      const input = this.b * x[i];
+      const y = input + this.z1;
+      this.z1 = this.z2 - 2 * input - this.a1 * y;
+      this.z2 = input - this.a2 * y;
+      x[i] = y;
+    }
+  }
+}
+
 // 机上の1台で収録する会議用。既に溜めた100msの中で先読みし、送信を遅らせない。
 class RoomLevel {
   constructor(systemGain) {
@@ -10,25 +123,15 @@ class RoomLevel {
     this.floor = .0005;
     this.hold = 0;
     // 16 kHz に変換後、机の振動などの低域を抑える 80 Hz のハイパス。
-    const k = Math.tan(Math.PI * 80 / 16000);
-    this.b = 1 / (1 + Math.SQRT2 * k + k * k);
-    this.a1 = 2 * (k * k - 1) * this.b;
-    this.a2 = (1 - Math.SQRT2 * k + k * k) * this.b;
-    this.z1 = this.z2 = 0;
+    this.lowCut = new LowCut(80);
   }
   adjust(x, limits) {
+    this.lowCut.apply(x);
     // 10ms ごとの実効値。単発の打音を声と誤認しにくくするため上位2区間を除く。
     let low = Infinity, top = 0, second = 0, level = 0;
     for (let j = 0; j < x.length; j += 160) {
       let power = 0;
-      for (let i = j; i < j + 160; i++) {
-        const input = this.b * x[i];
-        const y = input + this.z1;
-        this.z1 = this.z2 - 2 * input - this.a1 * y;
-        this.z2 = input - this.a2 * y;
-        x[i] = y;
-        power += y * y;
-      }
+      for (let i = j; i < j + 160; i++) power += x[i] * x[i];
       const rms = Math.sqrt(power / 160);
       low = Math.min(low, rms);
       level = Math.max(level, Math.min(second, rms));
@@ -96,13 +199,20 @@ class PcmWorklet extends AudioWorkletProcessor {
     } else if (options?.processorOptions?.room && !this.rawMic) {
       this.room = new RoomLevel(options.processorOptions.systemGain);
       this.room.mode = options.processorOptions.pickup || 'auto';
-      this.port.onmessage = ({ data }) => {
-        if (!['auto', 'near', 'wide', 'raw'].includes(data) || this.room.mode === data) return;
-        // 原音中はフィルターを通らないので、再開時に以前の音を持ち越さない。
-        if (this.room.mode === 'raw') this.room = new RoomLevel(options.processorOptions.systemGain);
-        this.room.mode = data;
-      };
     }
+    this.setFilters(options?.processorOptions?.filters, true);
+    this.port.onmessage = ({ data }) => {
+      if (data?.filters) {
+        this.setFilters(data.filters);
+        return;
+      }
+      if (!this.room || !['auto', 'near', 'wide', 'raw'].includes(data) || this.room.mode === data) return;
+      if (this.room.mode === 'raw') {
+        this.room = new RoomLevel(options.processorOptions.systemGain);
+        this.setFilters(this.filters, true);
+      }
+      this.room.mode = data;
+    };
     this.acc = 0;   // 平均を取るための合計
     this.n = 0;     // 合計に入れたサンプル数
     this.pos = 0;   // 整数で位相を累積し44.1kHzでも丸め誤差を防ぐ
@@ -112,6 +222,26 @@ class PcmWorklet extends AudioWorkletProcessor {
     this.noise = .001;
     this.activeBlocks = 0;
     this.len = 0;
+  }
+  setFilters(settings, reset = false) {
+    if (reset || settings?.hum !== this.filters?.hum) {
+      this.oldHum = reset ? null : this.hum;
+      this.hum = settings && settings.hum !== 'off' ? new HumFilter(settings.hum) : null;
+    }
+    if (reset || settings?.lowCut !== this.filters?.lowCut) {
+      this.oldCut = reset ? null : this.cut;
+      this.cut = settings?.lowCut ? new LowCut(120) : null;
+      this.fadeCut = !reset;
+    }
+    this.filters = settings;
+  }
+  // 切替直後の20 msだけ旧設定と混ぜる。ゲイン計算前の配列を一時利用する。
+  transition(x, previous, next) {
+    const old = this.limits;
+    old.set(x);
+    previous?.apply(old);
+    next?.apply(x);
+    for (let i = 0; i < 320; i++) x[i] = old[i] + (x[i] - old[i]) * (i / 320);
   }
   sendBlock() {
     const x = this.block;
@@ -130,6 +260,15 @@ class PcmWorklet extends AudioWorkletProcessor {
     if (this.debug) {
       for (let i = 0; i < x.length; i++) inputPower += x[i] * x[i];
       inputPower /= x.length;
+    }
+    if ((this.hum || this.cut || this.oldHum || this.fadeCut) && this.room?.mode !== 'raw') {
+      if (this.oldHum) this.transition(x, this.oldHum, this.hum);
+      else this.hum?.apply(x);
+      if (this.fadeCut) this.transition(x, this.oldCut, this.cut);
+      else this.cut?.apply(x);
+      this.oldHum = this.oldCut = null;
+      this.fadeCut = false;
+      for (let i = 0; i < x.length; i++) x[i] = Math.max(-1, Math.min(1, x[i]));
     }
     if (this.rawMic || this.room) {
       if (this.room && this.room.mode !== 'raw') this.room.adjust(x, this.limits);

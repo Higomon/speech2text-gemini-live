@@ -309,6 +309,59 @@ window.Conference = (() => {
   };
   const defaultPickup = audioDebug && params.get('pickup') === 'wide' ? 'wide' : 'auto';
   let pickup = defaultPickup;
+  const allowFilters = !micTest && !deviceMic && !compareNoise;
+  const filters = {hum:'auto', lowCut:false};
+  const noiseKey = 's2t_trial54_preview_noise_filters';
+  try {
+    const saved = JSON.parse(localStorage.getItem(noiseKey));
+    if (['auto','50','60','off'].includes(saved?.hum)) {
+      filters.hum = saved.hum;
+      filters.lowCut = saved.lowCut === true;
+    }
+  } catch {}
+  function showFilters() {
+    const raw = roomMic && pickup === 'raw';
+    const b = $('noiseFilter');
+    b.hidden = !allowFilters;
+    b.disabled = raw || state === 'finishing';
+    const label = {auto:'自動', '50':'50Hz', '60':'60Hz', off:'オフ'}[filters.hum];
+    b.textContent = raw ? 'ノイズ オフ' : filters.hum === 'off' && filters.lowCut ? '低音 120Hz' : 'ノイズ ' + label;
+    b.setAttribute('aria-label', raw ? '原音のためノイズ除去オフ' :
+      'ノイズ除去 ' + label + (filters.lowCut ? '、低音カット120Hz' : ''));
+  }
+  function applyFilters() {
+    node?.port.postMessage({filters:{...filters}});
+    showFilters();
+    try { localStorage.setItem(noiseKey, JSON.stringify(filters)); }
+    catch { setStatus('ノイズ設定をこの端末に保存できませんでした。', true); }
+  }
+  $('noiseFilter').onclick = () => {
+    modal('ノイズ除去');
+    for (const [key, label, detail] of [
+      ['auto', '自動', '続くハム音や機械音を検出'],
+      ['50', '50 Hz', '50・100・150 Hz などを抑える'],
+      ['60', '60 Hz', '60・120・180 Hz などを抑える'],
+      ['off', 'オフ', 'ハム音をそのまま残す'],
+    ]) {
+      const b = option('', () => {
+        filters.hum = key;
+        applyFilters();
+      }, 'menuItem pickupOption');
+      const text = el('span', label);
+      text.append(el('small', detail));
+      b.append(text);
+      b.setAttribute('aria-pressed', String(filters.hum === key));
+      if (filters.hum === key) b.append(icon('check'));
+    }
+    const cut = button('低音カット 120 Hz', () => {
+      filters.lowCut = !filters.lowCut;
+      cut.setAttribute('aria-checked', String(filters.lowCut));
+      applyFilters();
+    }, 'menuItem lowCut');
+    cut.setAttribute('role','switch');
+    cut.setAttribute('aria-checked', String(filters.lowCut));
+    panel.append(cut);
+  };
   const pickupOptions = {
     auto: ['自動', 'waveform', '声の大きさに合わせて調整'],
     near: ['近く', 'mic', '小さなテレビ音などを抑える'],
@@ -326,6 +379,7 @@ window.Conference = (() => {
         pickup = key;
         node?.port.postMessage(key);
         showPickup();
+        showFilters();
       }, 'pickupOption');
       const text = el('span', label);
       text.append(el('small', detail));
@@ -984,6 +1038,7 @@ window.Conference = (() => {
     $('pickup').hidden = !room;
     $('pickup').disabled = state === 'finishing';
     if (room) showPickup();
+    showFilters();
     $('library').hidden = editing || tidying;
     for (const id of ['people', 'library', 'openSetup']) $(id).disabled = locked;
     $('meeting').hidden = !m;
@@ -2857,6 +2912,7 @@ window.Conference = (() => {
     multi: () => multi,
     usesGroq,
     pickup: () => pickup,
+    filters: () => allowFilters ? {...filters} : null,
     offline: () => {
       disconnected = true;
       flush();

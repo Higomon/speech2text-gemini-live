@@ -1,6 +1,7 @@
 #library,
 #people,
 #pickup,
+#noiseFilter,
 #meeting button,
 #panel button {
   min-height: 44px;
@@ -126,10 +127,30 @@ body.turnEditing #audioDebug, body:has(#pad.editing) #audioDebug { display: none
   background: var(--tintBg);
   padding: 0 20px;
 }
-#inputChoices:has(#pickup:not([hidden])) button {
+#inputChoices button:not([hidden]) {
   padding: 0 12px;
-  min-width: min(138px, 43vw);
+  width: min(138px, 43vw);
   font-size: .94rem;
+}
+#inputChoices:has(#noiseFilter:not([hidden])) button {
+  padding: 0 2px;
+  font-size: clamp(12px, 3.7vw, 16px);
+  white-space: nowrap;
+}
+#inputChoices:has(#noiseFilter:not([hidden])) button::after {
+  margin-left: clamp(4px, 1.6vw, 10px);
+}
+#panel .lowCut { justify-content:space-between; }
+#panel .lowCut::after {
+  content:'';
+  flex:none;
+  width:44px;
+  height:26px;
+  border-radius:16px;
+  background:radial-gradient(circle at 13px 50%, white 10px, transparent 11px) var(--line);
+}
+#panel .lowCut[aria-checked=true]::after {
+  background:radial-gradient(circle at 31px 50%, white 10px, transparent 11px) var(--accent);
 }
 #panel .pickupOption span {
   flex: 1;
