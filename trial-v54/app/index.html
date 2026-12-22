@@ -460,6 +460,8 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #panel .cancelDelete svg{stroke-width:2.2}
 #panel .deleteActions button:active{transform:scale(.97)}
 @media(max-width:360px){#panel.deleteConfirm{padding:18px 16px 16px}#panel .deleteTarget{gap:10px}#panel .deleteTarget small{font-size:12px}}
+
+#take[aria-disabled=true]{cursor:default}
 .modeBar{display:flex;gap:10px;align-items:stretch;width:min(100%,520px);margin:auto;min-width:0}
 .modeBar .modes{flex:1;width:auto}
 .people{display:flex;align-items:center;justify-content:center;gap:6px;position:relative;color:var(--blue);font-weight:600;border-radius:14px;background:var(--panel);border:1px solid var(--line);width:110px;font-size:15px}
@@ -501,6 +503,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
   <symbol id="menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
   <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="apiKeyIcon" viewBox="0 0 24 24"><path d="M10 11a6.2 6.2 0 1 1 3 3l-3 3H7v3H2v-4zM17 7h.2"/></symbol>
   <symbol id="gear" viewBox="0 0 24 24"><path d="M9.7 3.7l.5-1.8a11 11 0 0 1 3.6 0l.5 1.8 1.9.8 1.7-.9a10.4 10.4 0 0 1 2.5 2.5l-.9 1.7.8 1.9 1.8.5a11 11 0 0 1 0 3.6l-1.8.5-.8 1.9.9 1.7a10.4 10.4 0 0 1-2.5 2.5l-1.7-.9-1.9.8-.5 1.8a11 11 0 0 1-3.6 0l-.5-1.8-1.9-.8-1.7.9a10.4 10.4 0 0 1-2.5-2.5l.9-1.7-.8-1.9-1.8-.5a11 11 0 0 1 0-3.6l1.8-.5.8-1.9-.9-1.7A10.4 10.4 0 0 1 6.1 3.6l1.7.9z"/><circle cx="12" cy="12" r="3.45"/></symbol>
   <symbol id="mic" viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="13" rx="3.5" fill="currentColor" stroke="none"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6"/></symbol>
   <symbol id="stop" viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="5"/></symbol>
@@ -545,7 +548,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
         <button id="undoBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12"/></svg>元に戻す</button><button id="newNote"><svg aria-hidden="true"><use href="#plus"/></svg>新規</button>
       </div>
     </div>
-    <div id="take" role="button" tabindex="0" aria-label="録音開始"><p id="sample"></p><p id="hint" role="status"></p></div>
+    <div id="take" role="button" tabindex="-1" aria-disabled="true"><p id="sample"></p><p id="hint" role="status"></p></div>
     <div id="editorBox" hidden><div id="meetingTabs" role="group" aria-label="ノートの表示" hidden>
   <button data-view="body">本文</button>
   <button data-view="turns">話者別</button>
@@ -557,8 +560,8 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
   <button id="retrySpeakers">再試行</button>
 </div>
 <textarea id="editor" aria-label="文字起こし結果を編集" autocapitalize="off" spellcheck="false"></textarea></div>
-    <button id="live" class="start">
-      <svg aria-hidden="true"><use id="symbol" href="#mic"/></svg><span id="startTitle">タップで録音開始</span>
+    <button id="live" class="start" disabled>
+      <svg aria-hidden="true"><use id="symbol"/></svg><span id="startTitle">準備中…</span>
     </button>
   <div id="postActions" hidden><button id="tidyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6"/></svg>整える</button>
     <button id="copyNow" aria-label="本文をコピー"><svg aria-hidden="true"><use href="#copy"/></svg>コピー</button><button id="clear" aria-label="本文をクリア">
@@ -861,9 +864,11 @@ let lastPage = 'key';
 function updateOverview() {
   const key = getKey();
   const groq = groqSettings();
-  $('keySummary').textContent = !key ? '未設定 · ここから始める' : '設定済み · Gemini Live';
-  $('groqSummary').textContent = groq ? '設定済み · Whisper Large V3' : '任意 · 停止後の文字起こし用';
-  $('keySummary').classList.toggle('prompt', !key);
+  $('keySummary').textContent = !key ? '未設定 · Live と話者分離用' : '設定済み · Gemini Live';
+  $('groqSummary').textContent = groq ? '設定済み · Whisper Large V3' : '未設定 · 録音とファイル用';
+  $('keySummary').classList.toggle('prompt', !keyFor('live'));
+  $('groqSummary').classList.toggle('prompt', !groq);
+  if(key && !keyFor('live')) $('keySummary').textContent = 'キーの形式を確認してください';
   $('modeSummary').textContent = document.querySelector('input[name=mode]:checked')?.value === 'SMART' ? '整形あり' : 'そのまま';
   const n = Object.values(selectedModels()).filter(Boolean).length;
   $('modelSummary').textContent = n ? `3用途のうち ${n} 件を指定` : 'すべておまかせ';
@@ -1269,7 +1274,7 @@ $('deleteKey').onclick = () => {
   showPage('key');
 };
 $('deleteGroq').onclick = () => {
-  if (!confirm('Groq キーを削除しますか？ 新しい録音は Gemini に戻ります。')) return;
+  if (!confirm('Groq キーを削除しますか？')) return;
   localStorage.removeItem(GROQ_STORE);
   sessionStorage.removeItem(GROQ_STORE);
   if (localStorage.getItem(MEETING_ENGINE) === 'groq') localStorage.removeItem(MEETING_ENGINE);
@@ -2067,12 +2072,29 @@ let attempt = 0, job = null, current = null, notice = '', storageWarning = '';
 const clock = seconds => [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
 function provider(next) {
   if (next === 'instant') return 'live';
-  const choice = localStorage.getItem(MEETING_ENGINE);
-  return choice === 'groq' || (choice !== 'gemini' && groqSettings()) ? 'groq' : 'google';
+  // Keep an explicit Gemini selection. An absent Groq key never selects a provider.
+  return localStorage.getItem(MEETING_ENGINE)==='gemini' ? 'google' : 'groq';
 }
 const label = { live:'Gemini Live', google:'Gemini', groq:'Groq' };
 const service = { live:'Gemini Live', google:'Gemini Transcribe 1', groq:'Groq Whisper Large V3' };
-function keyFor(id) { return id === 'groq' ? groqSettings()?.key : getKey(); }
+function keyFor(id) {
+  if(id==='groq')return groqSettings()?.key;
+  const key=getKey();
+  return validKey(key)?key:null;
+}
+function missingKeys(id,people=job?.people||selectedPeople()) {
+  const required=id==='groq'&&people!=='1'?['groq','google']:[id];
+  return required.filter(key=>!keyFor(key));
+}
+function keyName(id) {return id==='groq'?'Groq':'Gemini';}
+function readyForCapture(id) {
+  const [missing]=missingKeys(id);
+  if(!missing)return true;
+  render();
+  openSetup();
+  showPage(missing==='groq'?'groq':'key');
+  return false;
+}
 function ensureKey(id) {
   if (keyFor(id)) return true;
   openSetup();
@@ -2157,6 +2179,8 @@ function render() {
   const phase=job?.phase, running=phase==='recording', retry=phase==='retry';
   const busy=tidying || (!!job && !running && !retry);
   const id=job?.provider || provider(timing);
+  const missing=job||tidying||analysis?[]:missingKeys(id);
+  const locked=missing.length>0;
   $('recorder').dataset.mode=timing;
   $('instantMode').setAttribute('aria-pressed',timing==='instant');
   $('recordMode').setAttribute('aria-pressed',timing==='record');
@@ -2164,10 +2188,11 @@ function render() {
   $('all').disabled=!!job||tidying;
   $('openSetup').disabled=tidying||!!job&&!retry;
   document.body.classList.toggle('running',running);
-  $('state').textContent=running?'録音中':busy?'処理中':'文字起こし';
-  $('provider').textContent=label[id];
+  const needsSetup=locked&&!current;
+  $('state').textContent=running?'録音中':busy?'処理中':needsSetup?missing.map(keyName).join('・')+' キー未設定':'文字起こし';
+  $('provider').textContent=needsSetup?'':label[id];
   $('elapsed').hidden=!running;
-  $('fileMode').hidden=timing!=='record'||!!job||!!current;
+  $('fileMode').hidden=timing!=='record'||!!job||!!current||locked;
   const editingSurface=!!current&&!job;
   $('take').hidden=editingSurface;
   $('editorBox').hidden=$('actions').hidden=$('postActions').hidden=!editingSurface;
@@ -2175,20 +2200,35 @@ function render() {
   if($('hint').parentElement!==body)body.append($('hint'));
   editor.readOnly=tidying;
   $('newNote').disabled=tidying;
-  $('symbol').setAttribute('href',running?'#stop':retry?'#file':'#mic');
+  $('symbol').setAttribute('href',running?'#stop':retry?'#file':locked?'#apiKeyIcon':'#mic');
   const action=running?'停止':retry?'文字起こしを再試行':tidying?progressText:busy?job.progress:current?'録音再開':'録音開始';
-  $('startTitle').textContent=busy||retry?action:'タップで'+action;
-  $('take').setAttribute('aria-label',action);
-  $('take').setAttribute('aria-disabled',String(busy||retry));
+  $('startTitle').textContent=locked?keyName(missing[0])+' API キーを設定':busy||retry?action:'タップで'+action;
+  $('take').setAttribute('aria-label',locked?'API キー未設定':action);
+  $('take').setAttribute('aria-disabled',String(locked||busy||retry));
+  $('take').tabIndex=locked||busy||retry?-1:0;
   $('live').disabled=busy;
   showMeeting();syncTextActions();
   $('hint').dataset.error=String(!!(notice||storageWarning));
   $('hint').textContent=storageWarning||notice||(busy?'':running?
     (id==='live'?'':'この区間は停止後に文字起こしします。'):
     current?(current.legacy?'編集・整形・追記は新しいノートに保存します。':''):selectedPeople()!=='1'?speakerHint(id):timing==='instant'?'話した言葉をその場で文字にします。':'録音を止めると、全文を文字にします。');
+  if(needsSetup&&!storageWarning){
+    $('hint').dataset.error='false';
+    $('hint').textContent=id==='groq'&&selectedPeople()!=='1'
+      ?'Groq で文字起こし、Gemini で話者分離'
+      :id==='live'?'キーを設定すると Live が使えます。':'キーを設定すると録音とファイルの読み込みができます。';
+  }
   $('recovery').hidden=!retry;
   paintText();
 }
+function refreshKeys(){
+  if(!job&&!analysis&&!tidying&&!els.setup.open)render();
+}
+window.addEventListener('storage',e=>{
+  if(!e.key||[KEY_STORE,'s2t_gemini_api_key',GROQ_STORE,MEETING_ENGINE].includes(e.key))refreshKeys();
+});
+window.addEventListener('pageshow',refreshKeys);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshKeys();});
 async function keepScreen() {
   const owner=job||analysis;
   if(!owner || owner.lock || document.hidden || !navigator.wakeLock)return;
@@ -2321,7 +2361,8 @@ function select(next) {
   if(next===timing || (job&&job.phase!=='recording'))return;
   if(job) {
     const id=provider(next);
-    if(!keyFor(id)){notice='停止後、設定から '+service[id]+' のキーを入力してください。';render();return;}
+    const [missing]=missingKeys(id);
+    if(missing){notice='切り替えには '+keyName(missing)+' API キーが必要です。';render();return;}
     job.parts.at(-1).end?.();
     addPart(id);
   }
@@ -2345,7 +2386,7 @@ function prepare(id,progress) {
 }
 async function start() {
   const id=provider(timing);
-  if(!ensureKey(id))return;
+  if(!readyForCapture(id))return;
   const token=++attempt;
   prepare(id,'マイクを準備中…');
   try {
@@ -2354,6 +2395,9 @@ async function start() {
       stop();
     });
     if(token!==attempt)return;
+    if(missingKeys(id).length){
+      ++attempt;cleanupAudio();releaseScreen();job=null;render();return;
+    }
     job.phase='recording';
     addPart(id);
     const start=performance.now();
@@ -2469,20 +2513,21 @@ window.addEventListener('beforeunload',e=>{
 window.addEventListener('pagehide',()=>{if(job?.phase==='recording')stop();});
 
 $('fileMode').onclick=()=>{
-  if(job||current||timing!=='record'||!ensureKey(provider(timing)))return;
+  if(job||current||timing!=='record'||!readyForCapture(provider(timing)))return;
   $('audioFile').value='';$('audioFile').click();
 };
 $('audioFile').onchange=()=>{
   const file=$('audioFile').files?.[0];
   if(!file||job||current||timing!=='record')return;
   const id=provider(timing);
+  if(!readyForCapture(id))return;
   openSheet('音声を読み込む');
   info(file.name);
   info(service[id]+(selectedPeople()!=='1'&&id==='groq'?' と Google（話者分離）':'')+' に音声を送信します。');
   const tools=document.createElement('div');tools.className='tools';inside.append(tools);
   button(tools,'',icon('file')+'文字起こしを開始',async()=>{
     sheet.close();
-    if(job||!ensureKey(id))return;
+    if(job||current||timing!=='record'||id!==provider(timing)||!readyForCapture(id))return;
     prepare(id,'音声を読み込み中…');
     try {
       const decoder=new OfflineAudioContext(1,1,RATE);
@@ -2856,13 +2901,13 @@ area.onpointermove=e=>{
 };
 area.onpointercancel=()=>{if(gesture)gesture.moved=true};
 area.onclick=e=>{
-  if(area.hidden || (current && !job))return;
+  if(area.hidden || area.getAttribute("aria-disabled")==="true" || (current && !job))return;
   const g=gesture;gesture=null;
   if(e.detail && g && (g.moved||performance.now()-g.at>500))return;
   if(!window.getSelection().isCollapsed)return;
   $('live').click();
 };
-area.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)$('live').click()}};
+area.onkeydown=e=>{if(area.hidden || area.getAttribute("aria-disabled")==="true")return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)$('live').click()}};
 </script>
 </body>
 </html>
