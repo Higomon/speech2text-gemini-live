@@ -1,0 +1,1627 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta name="referrer" content="no-referrer">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Speech2Text</title>
+<style>
+:root{
+  --bg:#f2f2f7;--panel:white;--ink:#19191c;--sub:#636369;--blue:#0662cd;--teal:#007769;
+  --tint:#ebf3ff;--line:#d8d8dd;--quiet:#eeeef2;--muted:#888891;--red:#bd2936;--veil:#16172155;
+  --edge:clamp(12px,4vw,28px);--size:18px;
+  font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","Hiragino Sans","Yu Gothic UI",sans-serif;
+  color:var(--ink);background:var(--bg);color-scheme:light;
+}
+:root[data-theme=dark]{
+  --bg:#000;--panel:#1c1c1e;--ink:#fafafa;--sub:#b0b0b8;--blue:#69afff;--teal:#5addc6;
+  --tint:#1b3352;--line:#38383a;--quiet:#313134;--muted:#9999a0;--red:#ff7074;--veil:#0009;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body,h1,h2,h3,p{margin:0}
+body{background:var(--bg)}
+button,input{font:inherit;letter-spacing:inherit;color:inherit;appearance:none;-webkit-appearance:none}
+button{display:flex;align-items:center;justify-content:center;background:none;border:0;cursor:pointer;padding:0;min-height:44px;touch-action:manipulation;transition:opacity .18s,background-color .18s,transform .18s}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+button:active{opacity:.7}
+button:disabled{cursor:default;opacity:.3}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[hidden]{display:none!important}
+.frame{
+  width:min(100%,1000px);height:100vh;height:100dvh;margin:auto;
+  padding:max(6px,env(safe-area-inset-top)) max(var(--edge),env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(var(--edge),env(safe-area-inset-left));
+  display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:10px
+}
+header,.dialog-head,.status{display:flex;align-items:center;justify-content:space-between}
+header{min-height:48px}
+h1{font-size:20px;font-weight:700;letter-spacing:-.8px}
+.nav{color:var(--ink);width:48px;height:48px;border-radius:14px}
+.nav svg{width:25px;height:25px;stroke-width:1.7}
+main{
+  --action:var(--blue);--pad:clamp(16px,4.4vw,30px);
+  background:var(--panel);border:1px solid var(--line);border-radius:21px;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;overflow:hidden
+}
+main[data-mode=record]{--action:var(--teal)}
+.status{margin:0 var(--pad);border-bottom:1px solid var(--line);height:54px;gap:6px}
+.status h2{font-size:15px;font-weight:600;letter-spacing:0;color:var(--sub);white-space:nowrap}
+.status button{font-size:14px;color:var(--blue);gap:6px;min-width:44px}
+.status svg{width:19px;height:19px}
+#actions{display:flex;gap:12px}
+#elapsed{color:var(--sub);font-size:16px;font-variant-numeric:tabular-nums}
+.running .status h2{color:var(--red);display:flex;align-items:center;gap:8px}
+.running .status h2::before{content:"";border-radius:50%;width:9px;height:9px;background:currentColor}
+#provider{font-size:13px;color:var(--sub);font-weight:400}
+#take{
+  min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;
+  cursor:pointer;padding:16px var(--pad);line-height:1.85;font-size:var(--size);
+  white-space:pre-line;overflow-wrap:anywhere;outline-offset:-3px
+}
+#take:focus-visible{outline:2px solid var(--blue)}
+#hint{color:var(--sub);font-size:15px;font-weight:400}
+#sample:not(:empty)+#hint{margin-top:14px}
+.modes{
+  display:grid;grid-template-columns:1fr 1fr;width:min(100%,400px);margin:0 auto;
+  background:var(--line);padding:3px;border-radius:14px
+}
+.modes button{border-radius:11px;color:var(--ink);font-size:16px;font-weight:600;gap:6px;position:relative}
+.modes button[aria-pressed=true]{background:#0862da;color:white}
+.modes #recordMode[aria-pressed=true]{background:#007769}
+.modes button[aria-pressed=true]::before{
+  content:"";width:5px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;
+  transform:translateY(-1px) rotate(45deg);margin-right:2px
+}
+.start{position:relative;width:100%;min-height:clamp(68px,10dvh,94px);gap:9px;font-size:18px;font-weight:600;color:var(--action);outline-offset:-4px}
+.start::before{content:"";position:absolute;top:0;inset-inline:var(--pad);height:1px;background:var(--line)}
+.start svg{width:25px;height:25px}
+.running .start{color:var(--red)}
+.running .start svg{width:17px;height:17px;fill:currentColor;stroke:none}
+.start:active{background:var(--quiet)}
+.row-text small{display:block;font-size:14px;color:var(--sub);line-height:1.5;margin-top:4px}
+.tile{display:grid;place-items:center;flex:none;color:var(--blue);background:var(--tint);width:50px;height:50px;border-radius:15px}
+.tile svg{width:28px;height:28px;stroke-width:1.65}
+.row-text{flex:1;min-width:0;display:block;text-align:left}
+.row-text b{display:block;font-size:17px;font-weight:650;line-height:1.4;letter-spacing:-.01em}
+.next{color:var(--muted);width:17px;height:17px;stroke-width:2.25}
+h2{font-size:20px;letter-spacing:-.02em}
+.note{width:100%;gap:15px;padding:16px 2px;text-align:left;position:relative;min-height:76px}
+.note+.note:before{content:"";position:absolute;top:0;left:58px;right:0;height:1px;background:var(--line)}
+.note .row-text b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.note .row-text small{font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums}
+.note .row-text small span+span:before{content:"";display:inline-block;background:currentColor;opacity:.6;width:3px;height:3px;border-radius:50%;vertical-align:middle;margin:0 9px}
+.stamp{display:grid;place-items:center;flex:none;width:42px;height:42px;background:var(--panel);border:1px solid var(--line);border-radius:13px;color:var(--blue)}
+.stamp svg{width:26px;height:26px}
+dialog{margin:auto;padding:0;background:var(--panel);color:var(--ink);box-shadow:0 22px 100px #07153620;border:none;border-radius:30px;width:min(500px,94vw);max-height:85vh;max-height:88dvh;overscroll-behavior:contain}
+dialog::backdrop{background:var(--veil);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+body:has(dialog[open]){overflow:hidden}
+@media(pointer:coarse){.dialog-head button:focus:not(:focus-visible){outline:none}}
+dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
+@keyframes reveal{from{transform:translateY(24px);opacity:0}}
+.dialog-head{position:sticky;top:0;background:var(--panel);padding:18px 18px 12px 24px;z-index:1;gap:12px}
+.dialog-head h2{font-size:21px;overflow-wrap:anywhere}
+.dialog-head button{width:44px;flex:none;border-radius:50%;background:var(--quiet);color:var(--sub)}
+.dialog-head svg{width:20px;height:20px;stroke-width:2.4}
+#inside{padding:0 24px max(28px,env(safe-area-inset-bottom))}
+.info{font-size:14px;color:var(--sub);line-height:1.65;margin:0 0 16px}
+.option{width:100%;justify-content:flex-start;gap:14px;padding:15px 0;text-align:left;min-height:64px}
+.option+.option{border-top:1px solid var(--line)}
+.option .tile{width:44px;height:44px;border-radius:13px}
+.option .tile svg{width:23px;height:23px}
+.option small{font-size:13px}
+#inside h3{color:var(--sub);font-size:14px;font-weight:500;margin:20px 0 8px}
+.group{display:flex;border-radius:14px;padding:4px;background:var(--quiet)}
+.group button{flex:1;font-size:15px;border-radius:11px}
+.group button[aria-pressed=true]{background:var(--panel);font-weight:600;box-shadow:0 2px 6px #12305412}
+.transcript{font-size:var(--size);line-height:1.9;white-space:pre-line;padding:6px 0 24px;user-select:text}
+.tools{display:flex;gap:10px}
+.tools button{min-height:50px;background:var(--tint);border-radius:16px;color:var(--blue);font-weight:600;gap:7px;flex:1}
+.tools svg{width:20px;height:20px}
+#search{border:0;width:100%;background:var(--quiet);border-radius:13px;font-size:16px;padding:12px 14px;margin:6px 0 14px}
+@media(max-width:540px){
+  dialog{margin:auto auto 0;width:100%;max-width:none;border-radius:28px 28px 0 0}
+  #inside{padding-bottom:max(32px,calc(env(safe-area-inset-bottom) + 16px))}
+}
+@media(max-height:480px){
+  .frame{padding-top:env(safe-area-inset-top);padding-bottom:max(5px,env(safe-area-inset-bottom));gap:3px}
+  header,.nav{min-height:44px;height:44px}
+  .status{height:44px}
+  #take{padding-block:6px}
+  .start{min-height:50px}
+}
+@media(min-width:720px) and (min-height:600px){
+  .frame{gap:16px;padding-bottom:max(20px,env(safe-area-inset-bottom))}
+  h1{font-size:23px}
+  .status{height:64px}
+  .modes button{min-height:48px}
+  .start{font-size:20px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+  /* 設定画面 */
+  #setup { width:100%; max-width:580px; height:100%; max-height:100%; border:0; padding:0;
+    background:var(--card); color:var(--fg); color-scheme:light dark; }
+  #setup::backdrop { background:var(--shade); }
+  #setup[open] { display:flex; flex-direction:column; }
+  #setup [hidden], #setup .mstat:empty, #setupErr:empty, #setupMsg:empty { display:none; }
+  #setup button { cursor:pointer; font:inherit; color:var(--accent); background:none; border:0; min-height:44px; }
+  .setupBar { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:calc(6px + env(safe-area-inset-top)) 12px 6px;
+    background:var(--bg); border-bottom:1px solid var(--line); }
+  #setup h2 { outline:none; margin:0; font-size:17px; text-align:center; }
+  #setup .navLeft { justify-self:start; font-size:15px; padding:0 4px; }
+  #setup .navLeft::before { content:""; display:inline-block; width:9px; height:9px; margin-right:3px; border:solid; border-width:0 0 2px 2px; transform:rotate(45deg); }
+  #setupBody { overflow:auto; overscroll-behavior:contain; padding:18px 16px calc(22px + env(safe-area-inset-bottom)); }
+  #setup h3 { margin:20px 4px 7px; color:var(--sub); font-size:13px; font-weight:500; }
+  #setup h3:first-child { margin-top:0; }
+  .group { border-radius:16px; background:var(--bg); padding:0 14px; }
+  #setup .entry, .choice { width:100%; display:flex; align-items:center; gap:12px; min-height:66px; padding:11px 0;
+    text-align:left; color:var(--fg); }
+  .group > * + * { border-top:1px solid var(--line) !important; }
+  .entry svg { width:34px; height:34px; flex:none; padding:6px; border-radius:10px; background:var(--tintBg); color:var(--accent); }
+  .entry::after { content:""; width:7px; height:7px; border:solid var(--sub); border-width:2px 2px 0 0; transform:rotate(45deg); margin:0 4px 0 auto; flex:none; }
+  #setup small { display:block; margin-top:3px; color:var(--sub); line-height:1.45; font-size:13px; overflow-wrap:anywhere; }
+  #setup .prompt { color:var(--accent); }
+  #setup p, #setupMsg, #setupErr, #setup details, .mstat { font-size:14px; line-height:1.6; margin:10px 4px; overflow-wrap:anywhere; }
+  #setup .setupNote, .mstat { color:var(--sub); }
+  #setup a, #setup summary, #setupMsg { color:var(--accent); }
+  #setupErr, .mstat.ng { color:var(--rec); }
+  .mstat.ok { color:var(--success); }
+  #dictInput, .msel { width:100%; font:inherit; font-size:16px;
+    padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+  .msel { -webkit-appearance:none; appearance:none; min-height:48px; padding-right:32px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23888890' stroke-width='2'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 12px center; }
+  #dictInput { line-height:1.6; resize:vertical; }
+  #setup label:not(.mlabel) { display:flex; align-items:center; gap:10px; min-height:46px; }
+  #setup input:is([type=checkbox],[type=radio]) { width:20px; height:20px; flex:none; accent-color:var(--accent); }
+  #setup .action { width:100%; min-height:50px; font-weight:600; }
+  .mlabel { display:block; font-size:15px; margin:18px 4px 6px; font-weight:600; }
+  @media (min-width:600px) { #setup { height:min(760px,92dvh); border-radius:22px; } }
+  @media (max-width:360px) { #setup h2 { font-size:15px; } .setupBar { padding-inline:8px; } }
+#setup .keyCaption { margin:0 0 7px 14px; font-weight:400; letter-spacing:.05em; }
+.keyCard {
+  overflow:hidden; border-radius:15px; background:var(--bg);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--line) 65%,transparent),0 3px 12px #0000000d;
+}
+#setup .keyCard .keyRow {
+  display:flex; align-items:center; position:relative; gap:14px; padding:0 15px;
+  width:100%; min-height:48px; text-align:left; text-decoration:none;
+  color:var(--fg); font-size:17px; cursor:pointer;
+}
+/* タッチ補正で下の操作が選ばれないよう、入力欄と操作を離す。 */
+.keyActions { margin-top:14px; }
+#setup .keyCard label.keyRow { min-height:56px; cursor:text; }
+#setup .keyHelp { margin:0; }
+#setup .keyHelp summary { list-style:none; }
+.keyHelp summary::-webkit-details-marker { display:none; }
+.keyHelp summary::after {
+  content:""; margin-left:auto; margin-right:4px; width:7px; height:7px;
+  border:solid var(--sub); border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.keyHelp[open] summary::after { transform:rotate(225deg); }
+#setup .keyHelp a {
+  display:flex; align-items:center; min-height:48px; margin:0 15px 0 49px;
+  border-top:1px solid var(--line); font-size:16px; text-decoration:none;
+}
+#setup .keyCard button.keyRow { color:var(--rec); }
+#setup .keyCard button.keyTest { color:var(--accent); }
+.keyTest > span:first-of-type { flex:none; }
+.keyResult { margin-left:auto; text-align:right; font-size:14px; color:var(--sub); }
+.keyResult.ok { color:var(--success); }
+.keyResult.ng { color:var(--rec); }
+.keyHelp + button::before, .keyTest:not([hidden]) + .keyHelp summary::before {
+  content:""; position:absolute; inset:0 0 auto 49px; height:1px; background:var(--line);
+}
+.keyRow > svg, .keySaved svg {
+  width:20px; height:20px; flex:none; fill:none; stroke:currentColor;
+  stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+}
+#setup .keyRow input {
+  appearance:none; min-width:0; flex:1; border:0; background:transparent; padding:0; height:56px;
+  color:inherit; font:inherit; outline:none;
+}
+.keyRow input::placeholder { color:var(--sub); opacity:.7; }
+.keyRow:focus-visible, .keyRow:has(input:focus-visible) {
+  outline:2px solid var(--accent); outline-offset:-2px; border-radius:10px;
+}
+.keySaved { display:flex; align-items:center; gap:4px; color:var(--success); font-size:15px; }
+.keySaved svg { width:14px; height:14px; }
+#setup .sizes button { background:var(--bg); flex:1; border-radius:12px; }
+#setup .sizes [aria-pressed=true] { box-shadow:inset 0 0 0 2px currentColor; font-weight:bold; }
+.sizes [aria-pressed=true]:before { content:"✓ "; }
+#setup{--card:#f2f2f7;--bg:var(--panel);--fg:var(--ink);--rec:var(--red);--accent:var(--blue);--tintBg:var(--tint);--success:var(--teal);--shade:var(--veil);margin:auto}
+[data-theme=dark] #setup{--card:#000}
+#setup .group{display:block}
+#setup button{gap:8px}
+#setup .entry,#setup .keyRow{justify-content:flex-start}
+#setup .sizes{display:flex;gap:8px}
+#sizeSample{font-size:var(--size);padding:8px 4px 14px}
+#setup input:is([type=radio],[type=checkbox]){appearance:auto;-webkit-appearance:auto}
+#setup .keyHelp summary{display:flex}
+#setup .keyHelp summary::-webkit-details-marker{display:none}
+#setup .setupBar{flex:none}
+#setup .setupNote{min-height:0;padding:0}
+#setup .keyCard label.keyRow{gap:12px}
+#provider{display:inline-block;margin-left:8px;font-size:12px;font-weight:400;color:var(--sub)}
+.running #provider{margin-left:0}
+.status h2{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.status button{flex:none}
+#hint[data-error=true]{color:var(--red)}
+#hint:empty{display:none}
+#sample{white-space:pre-wrap}
+#inside .tools{margin-top:14px}
+#inside .info{overflow-wrap:anywhere}
+#inside .remove{color:var(--red);background:transparent;flex:none;padding:0 10px}
+@media(max-width:370px){.status h2{font-size:14px}#provider{font-size:11px;margin-left:5px}#fileMode{gap:3px;font-size:13px}#actions{gap:3px}}
+@media(max-width:540px){#setup{border-radius:0}}
+#recorder:has(#recovery:not([hidden])){grid-template-rows:auto minmax(0,1fr) auto auto}
+#recovery{padding:8px var(--pad)}
+#recovery .remove{background:none;color:var(--red)}
+#fileMode{color:var(--teal)}
+#setup .group button{border-radius:0}
+.modes button{transition:opacity .15s}
+#recorder .start{transition:background-color .15s}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="M9.7 3.7l.5-1.8a11 11 0 0 1 3.6 0l.5 1.8 1.9.8 1.7-.9a10.4 10.4 0 0 1 2.5 2.5l-.9 1.7.8 1.9 1.8.5a11 11 0 0 1 0 3.6l-1.8.5-.8 1.9.9 1.7a10.4 10.4 0 0 1-2.5 2.5l-1.7-.9-1.9.8-.5 1.8a11 11 0 0 1-3.6 0l-.5-1.8-1.9-.8-1.7.9a10.4 10.4 0 0 1-2.5-2.5l.9-1.7-.8-1.9-1.8-.5a11 11 0 0 1 0-3.6l1.8-.5.8-1.9-.9-1.7A10.4 10.4 0 0 1 6.1 3.6l1.7.9z"/><circle cx="12" cy="12" r="3.45"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="13" rx="3.5" fill="currentColor" stroke="none"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="5"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M6 2h8l5.5 5.5V19a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3ZM13 2.5V7a1.4 1.4 0 0 0 1.4 1.4H19M7 14v1m3-3.5v6m3-5v4m3-2.5v1"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="closeIcon" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="14" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V6a2 2 0 0 1 2-2h5l2.5 3H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></symbol>
+</svg>
+<div class="frame">
+  <header>
+    <button id="all" class="nav" aria-label="ノート一覧"><svg aria-hidden="true"><use href="#menu"/></svg></button>
+    <h1>Speech2Text</h1>
+    <button id="openSetup" class="nav" aria-label="設定"><svg aria-hidden="true"><use href="#gear"/></svg></button>
+  </header>
+  <div class="modes" id="modes" role="group" aria-label="文字起こしのタイミング">
+    <button id="instantMode" aria-pressed="false" aria-label="Live、その場で文字起こし"><span lang="en">Live</span></button>
+    <button id="recordMode" aria-pressed="false" aria-label="録音、停止後に文字起こし">録音</button>
+  </div>
+  <main id="recorder">
+    <div class="status">
+      <h2><span id="state">文字起こし</span><span id="provider"></span></h2>
+      <button id="fileMode" hidden><svg aria-hidden="true"><use href="#folder"/></svg>音声を読み込む</button>
+      <span id="elapsed" hidden>00:00</span>
+      <div id="actions" hidden>
+        <button id="copyNow" aria-label="本文をコピー"><svg aria-hidden="true"><use href="#copy"/></svg></button>
+        <button id="newNote"><svg aria-hidden="true"><use href="#plus"/></svg>新規</button>
+      </div>
+    </div>
+    <div id="take" role="button" tabindex="0" aria-label="録音開始"><p id="sample"></p><p id="hint" role="status"></p></div>
+    <button id="live" class="start">
+      <svg aria-hidden="true"><use id="symbol" href="#mic"/></svg><span id="startTitle">タップで録音開始</span>
+    </button>
+  </main>
+</div>
+<dialog id="sheet" aria-labelledby="title">
+  <div class="dialog-head"><h2 id="title"></h2><button aria-label="閉じる" autofocus id="close"><svg aria-hidden="true"><use href="#closeIcon"/></svg></button></div>
+  <div id="inside"></div>
+</dialog>
+<dialog id="setup" aria-labelledby="setupTitle">
+  <div class="setupBar">
+    <button class="navLeft" id="closeSetup">音声入力</button>
+    <button class="navLeft" id="backSetup" hidden>設定</button>
+    <h2 id="setupTitle" tabindex="-1">設定</h2>
+  </div>
+  <div id="setupBody">
+    <div id="setupErr" role="alert"></div>
+    <div id="setupMsg" role="status"></div>
+    <section id="overview">
+      <h3>接続</h3>
+      <div class="group">
+        <button class="entry" data-page="key">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 14a7 7 0 1 1 4 4l-3 3H7v-4H3v-4z" transform="rotate(-10 12 12)"/><circle cx="16" cy="8" r="1.5"/></svg>
+          <span>Gemini API キー<small id="keySummary"></small></span>
+        </button>
+        <button class="entry" data-page="groq">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="7" r="3.5"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4a3.5 3.5 0 0 1 0 7m2 2a5 5 0 0 1 4 5v2"/></svg>
+          <span>Groq API キー<small id="groqSummary"></small></span>
+        </button>
+      </div>
+      <h3>文字起こしと編集</h3>
+      <div class="group">
+        <button class="entry" data-page="mode">
+          <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>
+          <span>文字起こしの方式<small id="modeSummary"></small></span>
+        </button>
+        <button class="entry" data-page="models">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+          <span>モデル選択<small id="modelSummary"></small></span>
+        </button>
+        <button class="entry" data-page="dict">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
+          <span>専門用語の辞書<small id="dictSummary"></small></span>
+        </button>
+      </div>
+      <h3>本文の文字サイズ</h3>
+      <div id="sizeSample">この大きさで表示</div>
+      <div class="sizes" role="group" aria-label="本文の文字サイズ">
+        <button data-size="19">標準</button><button data-size="23">大</button><button data-size="28">特大</button>
+      </div>
+      <h3>データ管理</h3>
+      <div class="group">
+        <button class="entry" data-page="transfer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h17l-5-5m6 13H4l5 5"/></svg>
+          <span>書き出し・読み込み<small>設定をファイルで移す</small></span>
+        </button>
+      </div>
+    </section>
+    <section id="key" hidden>
+      <h3 class="keyCaption">API KEY</h3>
+      <div class="keyCard">
+        <label class="keyRow">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 12.6a5.5 5.5 0 1 1 4 0v1.8l-1.7 1.7 1.7 1.7-1.7 1.7 1.1 1.1-1.7 1.7L10 21z"/><circle cx="12" cy="5.7" r="1.1" fill="currentColor" stroke="none"/></svg>
+          <input id="keyInput" aria-label="Gemini API キー" aria-describedby="setupErr keyInputState" type="password" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="API キーを貼り付け">
+          <span class="keySaved" id="keyInputState" role="status" hidden>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.5" fill="currentColor" stroke="none"/><path d="M4.6 8.1 7 10.6 11.6 5.3" stroke="var(--bg)"/></svg>保存済み
+          </span>
+        </label>
+      </div>
+      <div class="keyCard keyActions">
+        <button type="button" class="keyRow keyTest" id="testGemini" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+          <span>通信テスト</span><span class="keyResult" role="status"></span>
+        </button>
+        <details class="keyHelp">
+          <summary class="keyRow">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="3"/><path d="M8.6 15.4 15.4 8.6m-6 0h6v6"/></svg>API キーを取得
+          </summary>
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio を開く ↗</a>
+        </details>
+        <button type="button" class="keyRow" id="deleteKey" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4q0-1.5 1.5-1.5h3Q15 2.5 15 4v2M5 6l.8 13.5Q6 21.5 8 21.5h8q2 0 2.2-2L19 6M10 10v8m4-8v8"/></svg>キーを削除
+        </button>
+      </div>
+      <p class="setupNote">キーはこの端末に保存し、Google への接続に使います。</p>
+      <details>
+        <summary>キーと録音データの扱い</summary>
+        <label><input type="checkbox" id="showKey">保存したキーを表示</label>
+        <ul>
+          <li>Safari とホーム画面のアプリでは、キーの保存場所が異なります。</li>
+          <li>録音前に参加者の同意を得てください。Google の無料枠では個人情報や機密情報を扱わないでください。</li>
+          <li>Live は Google に音声と辞書を送信します。録音とファイルは画面に表示したサービスに送信します。</li>
+          <li>ノートには本文だけが残ります。録音の再試行に必要な音声はこの画面を閉じると失われます。</li>
+        </ul>
+      </details>
+    </section>
+    <section id="groq" hidden>
+      <h3 class="keyCaption">API KEY</h3>
+      <div class="keyCard">
+        <label class="keyRow">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 12.6a5.5 5.5 0 1 1 4 0v1.8l-1.7 1.7 1.7 1.7-1.7 1.7 1.1 1.1-1.7 1.7L10 21z"/><circle cx="12" cy="5.7" r="1.1" fill="currentColor" stroke="none"/></svg>
+          <input id="groqInput" aria-label="Groq API キー" aria-describedby="setupErr groqInputState" type="password" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="API キーを貼り付け">
+          <span class="keySaved" id="groqInputState" role="status" hidden>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.5" fill="currentColor" stroke="none"/><path d="M4.6 8.1 7 10.6 11.6 5.3" stroke="var(--bg)"/></svg>保存済み
+          </span>
+        </label>
+      </div>
+      <div class="keyCard keyActions">
+        <button type="button" class="keyRow keyTest" id="testGroq" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+          <span>通信テスト</span><span class="keyResult" role="status"></span>
+        </button>
+        <details class="keyHelp">
+          <summary class="keyRow">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="3"/><path d="M8.6 15.4 15.4 8.6m-6 0h6v6"/></svg>API キーを取得
+          </summary>
+          <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Groq Console を開く ↗</a>
+        </details>
+        <button type="button" class="keyRow" id="deleteGroq" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4q0-1.5 1.5-1.5h3Q15 2.5 15 4v2M5 6l.8 13.5Q6 21.5 8 21.5h8q2 0 2.2-2L19 6M10 10v8m4-8v8"/></svg>キーを削除
+        </button>
+      </div>
+      <p class="setupNote">録音モードで Groq を使うと、停止後に音声を Whisper Large V3 に送ります。</p>
+      <div class="group">
+        <label hidden><input type="checkbox" id="groqSpeakers"><span>Google で話者を分ける<small>録音停止後に音声を Google にも送ります。Gemini キーが必要です。</small></span></label>
+        <label class="choice"><input type="checkbox" id="rememberGroq"><span>この端末にキーを保存<small>オフの場合はこのタブだけで使います。</small></span></label>
+      </div>
+      <p class="setupNote">参加者の同意を得てください。各サービスの利用枠を消費します。</p>
+    </section>
+    <section id="mode" hidden>
+      <div class="group">
+        <label class="choice"><input type="radio" name="mode" value="VERBATIM"><span>そのまま（おすすめ）<small>言い直しも含めて、話したとおりに記録します。</small></span></label>
+        <label class="choice"><input type="radio" name="mode" value="SMART"><span>整形あり<small>「えーと」などを除き、言い直しを整理します。</small></span></label>
+      </div>
+      <p class="setupNote">Live に適用します。整形すると、言葉が補われたり文の順序が変わったりすることがあります。送信前に読み返してください。</p>
+    </section>
+    <section id="models" hidden>
+      <p class="setupNote">用途ごとに選べます。「おまかせ」ではおすすめのモデルを使います。</p>
+      <button id="goKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11a6.2 6.2 0 1 1 3 3l-3 3H7v3H2v-4zM17 7h.2"/></svg>API キーを設定</button>
+      <div id="mProbe" class="mstat" role="status"></div>
+      <label class="mlabel" for="mLive">リアルタイム文字起こし</label>
+      <select id="mLive" class="msel" data-slot="live"></select><div class="mstat" role="status" id="mLiveStat"></div>
+      <label class="mlabel" for="mFast">整える・話題別・要点（速さ重視）</label>
+      <select id="mFast" class="msel" data-slot="fast"></select><div class="mstat" role="status" id="mFastStat"></div>
+      <label class="mlabel" for="mSmart">議事録・メール（正確さ重視）</label>
+      <select id="mSmart" class="msel" data-slot="smart"></select><div class="mstat" role="status" id="mSmartStat"></div>
+      <button id="resetModels" class="action"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8.4 8.4 0 1 1 1.5 8"/></svg>すべておまかせに戻す</button>
+    </section>
+    <section id="dict" hidden>
+
+      <label for="dictInput">正しい表記を1行に1語ずつ入力します。</label>
+      <textarea id="dictInput" rows="8" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Qwen&#10;Gemini&#10;株式会社サンプル"></textarea>
+      <p class="setupNote" id="dictCount"></p>
+      <details><summary>読み方や誤変換を指定するには</summary>
+        <p>英語の読みは通常不要です。誤変換が続く場合は、正しい表記の後に「=」と誤変換例を書きます。複数ある場合はカンマで区切ります。</p>
+        <p>Qwen = クウェン, くうぇん</p>
+      </details>
+    </section>
+    <section id="transfer" hidden>
+      <h3>書き出し</h3>
+      <div class="group">
+        <label class="choice"><input type="checkbox" id="exportKey"><span>Gemini API キーも含める<small>Groq キーは書き出しません。</small></span></label>
+        <button class="action" id="exportBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-4 4 4-4 4 4M7 9H4v12h16V9h-3"/></svg>設定を書き出す</button>
+      </div>
+      <p class="setupNote">方式・モデル・辞書を JSON ファイルにします。iPhone では共有メニューから「ファイルに保存」を選びます。</p>
+      <h3>読み込み</h3>
+      <div class="group"><button class="action" id="importBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13m-4-4 4 4 4-4M7 9H4v12h16V9h-3"/></svg>設定を読み込む</button></div>
+      <input type="file" id="importFile" accept=".json,application/json,text/plain" hidden>
+      <p class="setupNote">ファイルを選ぶと、読み込んだ設定がすぐに反映されます。</p>
+    </section>
+  </div>
+</dialog>
+<input type="file" hidden id="audioFile" accept="audio/*,.m4a,.wav,.mp3,.webm,.aac,.flac">
+<script src="../meeting-ai.js?v=56"></script>
+<script>
+'use strict';
+const VERSION = "59";
+function setting(name) {
+  return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
+}
+const KEY_STORE = 's2t_preview_gemini_api_key';
+const MODE_STORE = 's2t_preview_mode';
+const TEXT_STORE = 's2t_live_text';
+const DICT_STORE = 's2t_preview_dict';
+const EXPORT_APP = 'speech2text-live';
+let undoText = null; // この画面で直前に消去・整形した本文だけを復元する
+// モデル。設定で選ばなければ（おまかせ）この既定を使う。既定はアプリの更新で変える
+const DEFAULT_MODELS = {
+  live: 'gemini-transcribe-live-1',   // 文字起こし
+  fast: 'gemini-flash-lite-latest',   // 整える・話題別・要点（速い）。-latest は Google が常に最新版に差し替える
+  smart: 'gemini-3.5-flash',          // 議事録・メール（少し遅いが正確）。使えなくなったら fast の既定で行う
+};
+const MODELS_STORE = 's2t_preview_models';
+let models = {};
+try { models = JSON.parse(setting('models') || '{}') || {}; } catch (e) { models = {}; }
+// 文字起こしのモデルが使えなくなったとき（廃止など）の代わり。設定を保存すると元に戻す
+let liveOverride = null;
+const liveTried = new Set();
+function modelFor(slot) { return (slot === 'live' && liveOverride) ? liveOverride : (models[slot] || DEFAULT_MODELS[slot]); }
+// 代わりの文字起こしモデルを探す：まずおまかせ、だめなら Google の一覧から文字起こし用（transcribe-live）を探す
+const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+const params = new URLSearchParams(location.search);
+const micTest = params.get('mic') === 'raw';
+// OpenWhispr の iOS 版が卓上録音で残す端末補正を Web でも試す。
+// 端末の自動ゲインを希望し、アプリ側ではゲインを重ねない。
+const deviceMic = params.get('mic') === 'device';
+const rawMic = deviceMic || micTest || navigator.userAgentData?.platform === 'Android' || /Android/i.test(navigator.userAgent);
+// iPad のデスクトップ表示も含む。?mic=standard で従来の録音と比較できる。
+const roomMic = !rawMic && params.get('mic') !== 'standard' &&
+  (params.get('mic') === 'room' || /iPhone|iPad/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const audioDebug = false;
+const ROTATE_SEC = Math.max(15, Number(params.get('rot')) || 540); // 接続を切り替える間隔（テスト用に ?rot= で短くできる）
+const FINAL_WAIT_MS = 3000;   // 停止・切り替えの後に確定文を待つ上限
+const MAX_RETRY = 3;          // 予期しない切断からの再接続の上限（30 秒以内）
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  text: $('text'), editor: $('editor'), status: $('status'), pad: $('pad'),
+  micBtn: $('micBtn'), copy: $('copy'), clear: $('clear'), save: $('save'), timer: $('timer'),
+  tidyBtn: $('tidyBtn'), undoBtn: $('undoBtn'),
+  setup: $('setup'), keyInput: $('keyInput'), showKey: $('showKey'), setupErr: $('setupErr'), setupMsg: $('setupMsg'),
+  dictInput: $('dictInput'), dictCount: $('dictCount'), exportKey: $('exportKey'), importFile: $('importFile'),
+};
+
+let ctx = null, stream = null, node = null, wakeLock = null;
+let workletUrl = '../pcm-worklet.js?v=' + VERSION;
+fetch(workletUrl).then((r) => r.ok ? r.text() : Promise.reject())
+  .then((code) => { workletUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' })); })
+  .catch(() => {});
+
+// ---------- 専門用語の辞書 ----------
+// 1 行に 1 語。「正しい表記」だけでよい。直らない語だけ「正しい表記 = 誤り1, 誤り2」で置き換えも指定できる。
+function parseDict(raw) {
+  const vocab = [], rules = [], seen = new Set();
+  (raw || '').split(/\r?\n/).forEach((line) => {
+    const l = line.trim();
+    if (!l || l.startsWith('#')) return;
+    const i = l.indexOf('=');
+    const word = (i >= 0 ? l.slice(0, i) : l).trim();
+    if (!word) return;
+    if (!seen.has(word)) { seen.add(word); vocab.push(word); }
+    if (i >= 0) l.slice(i + 1).split(/[,、，]/).map((a) => a.trim()).filter((a) => a && a !== word).forEach((a) => rules.push([a, word]));
+  });
+  rules.sort((a, b) => b[0].length - a[0].length);   // 長い誤りから置き換える
+  return { vocab: vocab.slice(0, 1000), rules, total: vocab.length };
+}
+let dict = parseDict(setting('dict') || '');
+function applyDict(text) {
+  let t = text || '';
+  for (const [wrong, right] of dict.rules) t = t.split(wrong).join(right);
+  return t;
+}
+function showDictCount() {
+  const d = parseDict(els.dictInput.value);
+  els.dictCount.textContent = d.total ? `${d.total} 語 / 1,000 語` + (d.rules.length ? `（置き換え ${d.rules.length} 件）` : '') + (d.total > 1000 ? '：1,000 語を超えた分は使われません' : '') : '0 語 / 1,000 語';
+}
+
+// ---------- 文章 ----------
+function tidy(s) {
+  // 日本語の間に入る空白を詰める
+  return (s || '').replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, '$1');
+}
+function join(a, b) {
+  a = a || ''; b = (b || '').trim();
+  if (!b) return a;
+  if (!a) return b;
+  return tidy(a + ' ' + b);
+}
+function setSize(size) {
+  document.documentElement.style.setProperty('--size', size + 'px');
+  document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', b.dataset.size === size));
+}
+setSize(localStorage.getItem('s2t_preview_size') || '19');
+document.querySelectorAll('[data-size]').forEach(b => {
+  b.onclick = () => { localStorage.setItem('s2t_preview_size', b.dataset.size); setSize(b.dataset.size); };
+});
+function getKey() { return setting('gemini_api_key') || ''; }
+const GROQ_STORE = 's2t_trial54_preview_groq';
+const MEETING_ENGINE = 's2t_trial54_preview_meeting_engine';
+const validGroqKey = key => /^gsk_[A-Za-z0-9_-]{20,}$/.test(key);
+function groqSettings() {
+  try {
+    const data = JSON.parse(sessionStorage.getItem(GROQ_STORE) || localStorage.getItem(GROQ_STORE));
+    return validGroqKey(data?.key) ? data : null;
+  } catch { return null; }
+}
+const validKey = key => /^AIza[0-9A-Za-z_-]{20,}$/.test(key);
+const selectedModels = () => Object.fromEntries(Object.entries(MODEL_SELECTS).map(([k, sel]) => [k, sel.value]));
+let listRequest = 0;
+let lastPage = 'key';
+
+function updateOverview() {
+  const key = getKey();
+  const groq = groqSettings();
+  $('keySummary').textContent = !key ? '未設定 · ここから始める' : '設定済み · Gemini Live';
+  $('groqSummary').textContent = groq ? '設定済み · Whisper Large V3' : '任意 · 停止後の文字起こし用';
+  $('keySummary').classList.toggle('prompt', !key);
+  $('modeSummary').textContent = document.querySelector('input[name=mode]:checked')?.value === 'SMART' ? '整形あり' : 'そのまま';
+  const n = Object.values(selectedModels()).filter(Boolean).length;
+  $('modelSummary').textContent = n ? `3用途のうち ${n} 件を指定` : 'すべておまかせ';
+  $('dictSummary').textContent = parseDict(els.dictInput.value).total + ' 語';
+}
+// 「保存済み」はブラウザに保存できたことだけを示す。サービスには問い合わせない。
+function keyState(field, saved) {
+  const gemini = field === els.keyInput;
+  const stored = !!saved;
+  field.placeholder = stored ? '••••••••••••' : 'API キーを貼り付け';
+  const ready = stored && (!field.value || field.value === saved);
+  $(field.id + 'State').hidden = !ready;
+  $(gemini ? 'testGemini' : 'testGroq').hidden = !ready;
+  $(gemini ? 'deleteKey' : 'deleteGroq').hidden = !stored;
+  if (gemini) els.showKey.parentElement.hidden = !stored;
+}
+// モデル一覧で認証と疎通だけを確認。音声・本文は送らない。
+let keyTestRequest = null;
+function resetKeyTest() {
+  keyTestRequest?.abort();
+  keyTestRequest = null;
+  for (const button of els.setup.querySelectorAll('.keyTest')) {
+    button.disabled = false;
+    button.querySelector('.keyResult').textContent = '';
+  }
+}
+async function testConnection(button, readKey) {
+  const key = readKey();
+  if (!key || keyTestRequest || button.hidden) return;
+  const gemini = button === $('testGemini');
+  const result = button.querySelector('.keyResult');
+  const controller = new AbortController();
+  keyTestRequest = controller;
+  const timer = setTimeout(() => controller.abort(), 10000);
+  button.disabled = true;
+  result.className = 'keyResult';
+  result.textContent = '確認中…';
+  let failure = '';
+  try {
+    const url = gemini ? 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1'
+                       : 'https://api.groq.com/openai/v1/models';
+    const response = await fetch(url, {
+      headers: gemini ? { 'x-goog-api-key': key } : { Authorization: 'Bearer ' + key },
+      cache: 'no-store', redirect: 'error', signal: controller.signal
+    });
+    if (!response.ok) {
+      const status = response.status;
+      failure = status === 400 || status === 401 ? 'キーを確認' :
+        status === 403 ? 'アクセス拒否' : status === 429 ? '利用制限中' :
+        status >= 500 ? 'サービス障害' : '接続失敗';
+      failure += ' (' + status + ')';
+    } else {
+      const body = await response.json();
+      if (!Array.isArray(gemini ? body?.models : body?.data)) failure = '応答が不正です';
+    }
+  } catch {
+    failure = controller.signal.aborted ? 'タイムアウト' : '通信できません';
+  } finally {
+    clearTimeout(timer);
+  }
+  if (keyTestRequest !== controller) return;
+  keyTestRequest = null;
+  button.disabled = false;
+  result.className = 'keyResult ' + (failure ? 'ng' : 'ok');
+  result.textContent = key === readKey() ? failure || '接続成功' : '';
+}
+$('testGemini').onclick = event => testConnection(event.currentTarget, getKey);
+$('testGroq').onclick = event => testConnection(event.currentTarget, () => groqSettings()?.key);
+function maskGemini() {
+  els.showKey.checked = false;
+  els.keyInput.type = 'password';
+  els.keyInput.value = '';
+}
+function showPage(page) {
+  resetKeyTest();
+  const home = page === 'overview';
+  const entry = document.querySelector('[data-page="' + page + '"]');
+  els.setupErr.textContent = els.setupMsg.textContent = '';
+  maskGemini();
+  els.setup.querySelectorAll('.keyHelp[open]').forEach(help => { help.open = false; });
+  els.exportKey.checked = false;
+  $('groqInput').value = '';
+  if (page === 'groq') {
+    const saved = groqSettings();
+    keyState($('groqInput'), saved?.key);
+    $('groqSpeakers').checked = saved?.speakers === true;
+    $('rememberGroq').checked = !!saved && !sessionStorage.getItem(GROQ_STORE);
+  }
+  if (page === 'key') {
+    els.showKey.closest('details').open = false;
+    keyState(els.keyInput, getKey());
+  }
+  $('closeSetup').hidden = !home;
+  $('backSetup').hidden = home;
+  $('setupTitle').textContent = home ? '設定' : entry.querySelector('span').firstChild.textContent;
+  els.setup.querySelectorAll('section').forEach(el => { el.hidden = el.id !== page; });
+  if (home) updateOverview();
+  else lastPage = page;
+  if (page === 'models') {
+    const key = getKey();
+    $('goKey').hidden = validKey(key);
+    if (validKey(key)) loadModelList(key);
+    else $('mProbe').textContent = 'キーを入力するとモデルの一覧を取得できます。';
+  }
+  $('setupBody').scrollTop = 0;
+  $('setupTitle').focus({ preventScroll:true });
+}
+function resetModelList() {
+  listRequest++;
+  modelList = null;
+  fillModelSelects(selectedModels());
+  els.setup.querySelectorAll('.mstat').forEach(el => { el.textContent = ''; el.className = 'mstat'; });
+}
+function openSetup(err) {
+  els.dictInput.value = setting('dict') || '';
+  showDictCount();
+  document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === mode; });
+  resetModelList();
+  fillModelSelects(models);
+  els.setup.showModal();
+  showPage(err ? 'key' : 'overview');
+  els.setupErr.textContent = err || '';
+}
+function closeSetup() {
+  resetKeyTest();
+  listRequest++;
+  els.setup.close();
+  els.keyInput.value = '';
+  $('groqInput').value = '';
+}
+els.setup.querySelectorAll('[data-page]').forEach(btn => {
+  btn.onclick = () => showPage(btn.dataset.page);
+});
+$('backSetup').onclick = () => {
+  showPage('overview');
+  document.querySelector('[data-page="' + lastPage + '"]').focus({ preventScroll:true });
+};
+els.setup.oncancel = e => {
+  e.preventDefault();
+  if ($('overview').hidden) $('backSetup').click();
+  else $('closeSetup').click();
+};
+$('goKey').onclick = () => showPage('key');
+
+$('resetModels').onclick = () => {
+  fillModelSelects({});
+  saveModels();
+  Object.keys(MODEL_SELECTS).forEach(slot => checkModel(slot, '', ''));
+};
+
+// ---------- モデルの選択 ----------
+const MODEL_SELECTS = { live: $('mLive'), fast: $('mFast'), smart: $('mSmart') };
+// 文章を作るのに向かないモデル（音声合成・画像・埋め込み・専用ツールなど）は一覧から除く
+const TEXT_EXCLUDE = /tts|image|banana|embedding|transcribe|robotics|computer-use|customtools|deep-research|antigravity|lyria|aqa|genie|decision/i;
+let modelList = null;   // { live: [{id, name}], text: [{id, name}] }
+let paidHidden = 0;     // 出していない「有料枠のみ」のモデルの数
+// 各モデルが、このキーで使えるかの確認結果（1 日とっておく）。ok / paid（有料枠のみ）/ ng（使えない）
+const PROBE_STORE = 's2t_preview_probe';
+const PROBE_TTL = 24 * 3600 * 1000;
+function keyTag(key) { let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) | 0; return String(h); }   // キーそのものは保存しない
+let probe = { tag: '', t: 0, res: {} };
+try { probe = Object.assign(probe, JSON.parse(localStorage.getItem(PROBE_STORE) || '{}')); } catch (e) {}
+// 使えないモデル（有料枠のみ・廃止）は 0.5 秒もかからずに断られる。
+// 使えるモデルは返事に時間がかかることがあるので、1.5 秒たっても断られなければ「使える」とみなして打ち切る
+const PROBE_WAIT = 1500;
+async function probeText(id, key) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), PROBE_WAIT);
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${id}:streamGenerateContent?alt=sse`, {
+      method: 'POST', signal: ac.signal,
+      headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'OK' }] }], generationConfig: { maxOutputTokens: 8 } }) });
+    if (r.ok) { ac.abort(); return 'ok'; }
+    const msg = await r.text().catch(() => '');
+    if (r.status === 429 && /limit: 0\b/.test(msg)) return 'paid';
+    if (r.status === 429 || r.status >= 500) return 'ok';    // 混雑や一時的な上限は「使える」扱い
+    return 'ng';
+  } catch (e) {
+    return (e && e.name === 'AbortError') ? 'ok' : null;
+  } finally { clearTimeout(timer); }
+}
+function probeLive(id, key) {
+  return new Promise((res) => {
+    let done = false;
+    const ws = new WebSocket(WS_BASE + '?key=' + encodeURIComponent(key));
+    const fin = (v) => { if (done) return; done = true; try { ws.close(1000); } catch (e) {} res(v); };
+    setTimeout(() => fin('ok'), PROBE_WAIT);   // 断られなければ使える
+    ws.onopen = () => ws.send(JSON.stringify({ setup: { model: 'models/' + id, generationConfig: { responseModalities: ['TEXT'] },
+      inputAudioTranscription: { languageCodes: ['ja-JP'], mode: 'VERBATIM' } } }));
+    ws.onmessage = () => fin('ok');
+    ws.onclose = (e) => fin(/quota|billing|limit/i.test(e.reason || '') ? 'paid' : 'ng');
+  });
+}
+function showHiddenNote() {
+  $('mProbe').textContent = paidHidden ? `有料枠のみのモデル ${paidHidden} 個は表示していません（課金を設定したキーなら表示されます）。` : '';
+}
+async function probeAll(key, request) {
+  const tag = keyTag(key);
+  if (probe.tag !== tag || Date.now() - probe.t > PROBE_TTL) probe = { tag, t: Date.now(), res: {} };
+  const jobs = [];
+  modelList.live.forEach((m) => { if (!(m.id in probe.res)) jobs.push(['live', m.id]); });
+  modelList.text.forEach((m) => { if (!(m.id in probe.res)) jobs.push(['text', m.id]); });
+  if (!jobs.length) { showHiddenNote(); return; }
+  const note = $('mProbe');
+  note.textContent = '使えるモデルを確かめています…';
+  await Promise.all(jobs.map(async ([kind, id]) => {   // 全部いっぺんに確かめる
+    const v = kind === 'live' ? await probeLive(id, key) : await probeText(id, key);
+    if (request === listRequest && v) probe.res[id] = v;
+  }));
+  if (request !== listRequest) return;
+  localStorage.setItem(PROBE_STORE, JSON.stringify(probe));
+  fillModelSelects(selectedModels());
+  showHiddenNote();
+}
+function fillModelSelects(chosen) {
+  paidHidden = 0;
+  Object.entries(MODEL_SELECTS).forEach(([slot, sel]) => {
+    const list = modelList ? (slot === 'live' ? modelList.live : modelList.text) : [];
+    const cur = chosen[slot] || '';
+    sel.innerHTML = '';
+    const auto = document.createElement('option');
+    auto.value = ''; auto.textContent = `おまかせ（${DEFAULT_MODELS[slot].replace(/^gemini-/, '')}）`;
+    sel.appendChild(auto);
+    const ids = new Set();
+    // このキーで使えないモデル（有料枠のみ・廃止など）は出さない。今選んでいるものだけは、理由を添えて残す
+    let hiddenPaid = 0;
+    list.forEach((m) => {
+      ids.add(m.id);
+      const r = probe.res[m.id];
+      const unusable = r === 'paid' || r === 'ng';
+      if (unusable && m.id !== cur) { if (r === 'paid') hiddenPaid++; return; }
+      const o = document.createElement('option');
+      o.value = m.id;
+      o.textContent = m.id + (r === 'paid' ? '（有料枠のみ）' : r === 'ng' ? '（使えません）' : m.id === DEFAULT_MODELS[slot] ? '（おまかせと同じ）' : '');
+      sel.appendChild(o);
+    });
+    if (slot !== 'live') paidHidden = Math.max(paidHidden, hiddenPaid);
+    if (cur && !ids.has(cur)) {   // 一覧が取れない・一覧から消えたモデル
+      const o = document.createElement('option');
+      o.value = cur; o.textContent = cur + (modelList ? '（一覧にありません）' : '');
+      sel.appendChild(o);
+    }
+    sel.value = cur;
+  });
+}
+async function loadModelList(key) {
+  const request = ++listRequest;
+  const stat = $('mProbe');
+  stat.className = 'mstat';
+  stat.textContent = 'モデル一覧を取得中…';
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    if (request !== listRequest) return;
+    const all = (j.models || []).map((m) => ({ id: m.name.replace(/^models\//, ''), name: m.displayName || '', methods: m.supportedGenerationMethods || [] }));
+    modelList = {
+      live: all.filter((m) => m.methods.includes('bidiGenerateContent') && /transcribe/i.test(m.id)),
+      text: all.filter((m) => m.methods.includes('generateContent') && /^(gemini|gemma)/.test(m.id) && !TEXT_EXCLUDE.test(m.id)),
+    };
+    const tag = keyTag(key);
+    if (probe.tag !== tag || Date.now() - probe.t > PROBE_TTL) probe = { tag, t: Date.now(), res: {} };
+    fillModelSelects(selectedModels());
+    await probeAll(key, request);
+  } catch (e) {
+    if (request !== listRequest) return;
+    stat.className = 'mstat ng'; stat.textContent = 'モデルの一覧を取得できませんでした（キーを確かめてください）。';
+  }
+}
+// 選んだモデルが、このキー（無料枠）で使えるかを 1 回だけ確かめる
+async function checkModel(slot, model, key) {
+  const stat = $('m' + slot[0].toUpperCase() + slot.slice(1) + 'Stat');
+  if (!model) { stat.className = 'mstat'; stat.textContent = ''; return; }
+  if (!key) { stat.className = 'mstat'; stat.textContent = 'キーを入れると、使えるかを確かめられます。'; return; }
+  stat.className = 'mstat'; stat.textContent = '確かめています…';
+  const show = (ok, msg) => { if (getKey() !== key || MODEL_SELECTS[slot].value !== model) return; stat.className = 'mstat ' + (ok ? 'ok' : 'ng'); stat.textContent = msg; };
+  if (slot === 'live') {
+    const ws = new WebSocket(WS_BASE + '?key=' + encodeURIComponent(key));
+    let done = false;
+    const fin = (ok, msg) => { if (done) return; done = true; show(ok, msg); try { ws.close(1000); } catch (e) {} };
+    setTimeout(() => fin(false, '✗ 応答がありませんでした。'), 10000);
+    ws.onopen = () => ws.send(JSON.stringify({ setup: { model: 'models/' + model, generationConfig: { responseModalities: ['TEXT'] },
+      inputAudioTranscription: { languageCodes: ['ja-JP'], mode: 'VERBATIM' } } }));
+    ws.onmessage = () => fin(true, '✓ 使えます');
+    ws.onclose = (e) => fin(false, '✗ 使えません' + (e.reason ? '：' + e.reason.slice(0, 80) : ''));
+    return;
+  }
+  try {
+    await callModelOnce(model, '「OK」とだけ返してください。', 'テスト', key);
+    show(true, '✓ 使えます');
+    if (probe.tag === keyTag(key)) probe.res[model] = 'ok';
+  } catch (e) {
+    show(false, /有料枠のみ/.test(e.message) ? '✗ 有料枠のみ' : '✗ ' + e.message.replace(/設定でモデルを選び直してください。|もう一度押してください。/, ''));
+  }
+}
+Object.entries(MODEL_SELECTS).forEach(([slot, sel]) => {
+  sel.onchange = () => { saveModels(); checkModel(slot, sel.value, getKey()); };
+});
+$('openSetup').onclick = () => openSetup();
+$('closeSetup').onclick = () => { closeSetup(); render(); };
+els.showKey.onchange = () => {
+  if (els.showKey.checked) {
+    els.keyInput.type = 'text';
+    els.keyInput.value = getKey();
+    els.keyInput.select();
+  } else maskGemini();
+  keyState(els.keyInput, getKey());
+};
+els.showKey.closest('details').ontoggle = event => {
+  if (!event.target.open && els.showKey.checked) maskGemini();
+};
+function saveMode() {
+  mode = document.querySelector('input[name=mode]:checked').value;
+  localStorage.setItem(MODE_STORE, mode);
+}
+function saveDictionary() {
+  localStorage.setItem(DICT_STORE, els.dictInput.value);
+  dict = parseDict(els.dictInput.value);
+  showDictCount();
+}
+function saveModels() {
+  models = Object.fromEntries(Object.entries(selectedModels()).filter(([, id]) => id));
+  localStorage.setItem(MODELS_STORE, JSON.stringify(models));
+  liveOverride = null;
+  liveTried.clear();
+}
+function saveApiKey(key) {
+  if (key) localStorage.setItem(KEY_STORE, key);
+  else localStorage.removeItem(KEY_STORE);
+  localStorage.removeItem('s2t_gemini_api_key');
+  liveOverride = null;
+  liveTried.clear();
+  resetModelList();
+  notice = '';
+}
+document.querySelectorAll('input[name=mode]').forEach(r => { r.onchange = saveMode; });
+els.dictInput.oninput = saveDictionary;
+function saveGroq(key) {
+  const speakers = $('groqSpeakers').checked;
+  const remember = $('rememberGroq').checked;
+  (remember ? localStorage : sessionStorage).setItem(GROQ_STORE, JSON.stringify({key, speakers}));
+  (remember ? sessionStorage : localStorage).removeItem(GROQ_STORE);
+}
+
+// 貼り付けはすぐ保存。手入力は途中の値を保存せず、確定時にだけ検査する。
+function bindKeyInput(field, read, valid, save, prefix) {
+  const help = field.closest('section').querySelector('.keyHelp');
+  field.onfocus = () => { help.open = false; };
+  function commit() {
+    const key = field.value.trim();
+    els.setupErr.textContent = '';
+    if (!key) { keyState(field, read()); return; }
+    if (!valid(key)) {
+      els.setupErr.textContent = prefix + ' で始まるキーを最後まで貼り付けてください。';
+      return;
+    }
+    try {
+      if (key !== read()) save(key);
+    } catch {
+      els.setupErr.textContent = 'キーを保存できません。ブラウザの保存設定を確認してください。';
+      return;
+    }
+    if (field === els.keyInput) maskGemini();
+    else field.value = '';
+    keyState(field, read());
+    field.blur();
+  }
+  field.oninput = event => {
+    resetKeyTest();
+    els.setupErr.textContent = '';
+    keyState(field, read());
+    if (event.isComposing || event.inputType?.startsWith('delete')) return;
+    if (event.inputType !== 'insertText' || event.data?.length > 1) commit();
+  };
+  field.onchange = commit;
+  field.onkeydown = event => {
+    if (event.key === 'Enter' && !event.isComposing) field.blur();
+  };
+}
+bindKeyInput(els.keyInput, getKey, validKey, saveApiKey, 'AIza');
+bindKeyInput($('groqInput'), () => groqSettings()?.key, validGroqKey, saveGroq, 'gsk_');
+for (const box of [$('groqSpeakers'), $('rememberGroq')]) {
+  box.onchange = () => {
+    els.setupErr.textContent = '';
+    if (box === $('groqSpeakers') && box.checked && !getKey()) {
+      box.checked = false;
+      els.setupErr.textContent = '話者を分けるには、先に Gemini キーを設定してください。';
+      return;
+    }
+    const saved = groqSettings();
+    if (!saved) return;
+    try { saveGroq(saved.key); }
+    catch {
+      box.checked = !box.checked;
+      els.setupErr.textContent = '設定を保存できませんでした。';
+    }
+  };
+}
+$('deleteKey').onclick = () => {
+  if (!confirm('この端末から Gemini キーを削除しますか？')) return;
+  saveApiKey('');
+  showPage('key');
+};
+$('deleteGroq').onclick = () => {
+  if (!confirm('Groq キーを削除しますか？ 新しい録音は Gemini に戻ります。')) return;
+  localStorage.removeItem(GROQ_STORE);
+  sessionStorage.removeItem(GROQ_STORE);
+  if (localStorage.getItem(MEETING_ENGINE) === 'groq') localStorage.removeItem(MEETING_ENGINE);
+  showPage('groq');
+};
+
+// ---------- 設定の書き出し・読み込み ----------
+function stamp(withSeconds = false) {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const date = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  const time = `${pad(d.getHours())}${pad(d.getMinutes())}`;
+  return date + '_' + time + (withSeconds ? pad(d.getSeconds()) : '');
+}
+// 共有シート（iPhone は「"ファイル"に保存」で保存先を選べる）、使えなければダウンロード
+async function shareFile(file) {
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: file.name }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = file.name;
+  (els.setup.open ? els.setup : document.body).appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+$('exportBtn').onclick = () => {
+  const sel = document.querySelector('input[name=mode]:checked');
+  const data = { app: EXPORT_APP, format: 1, exportedAt: new Date().toISOString(),
+    mode: sel ? sel.value : mode, dictionary: els.dictInput.value,
+    models: selectedModels() };
+  if (els.exportKey.checked) {
+    const k = getKey();
+    if (k) data.apiKey = k;
+  }
+  const name = `speech2text-live-設定_${stamp()}.json`;
+  shareFile(new File([JSON.stringify(data, null, 2)], name, { type: 'application/json' }));
+};
+$('importBtn').onclick = () => { els.importFile.value = ''; els.importFile.click(); };
+els.importFile.onchange = async () => {
+  const f = els.importFile.files && els.importFile.files[0];
+  if (!f) return;
+  els.setupErr.textContent = ''; els.setupMsg.textContent = '';
+  let data;
+  try { data = JSON.parse(await f.text()); } catch (e) { els.setupErr.textContent = '読み込めませんでした（設定ファイルではないようです）。'; return; }
+  if (!data || data.app !== EXPORT_APP) { els.setupErr.textContent = 'このアプリの設定ファイルではありません。'; return; }
+  if (data.apiKey && (typeof data.apiKey !== 'string' || !validKey(data.apiKey))) {
+    els.setupErr.textContent = 'API キーの形式が正しくないため、読み込みませんでした。';
+    return;
+  }
+  if (typeof data.dictionary === 'string') {
+    els.dictInput.value = data.dictionary;
+    saveDictionary();
+  }
+  if (data.mode === 'SMART' || data.mode === 'VERBATIM') {
+    document.querySelector('input[name=mode][value="' + data.mode + '"]').checked = true;
+    saveMode();
+  }
+  if (data.apiKey) saveApiKey(data.apiKey);
+  if (data.models && typeof data.models === 'object') {
+    const m = {}; Object.keys(MODEL_SELECTS).forEach((k) => { if (typeof data.models[k] === 'string') m[k] = data.models[k]; });
+    fillModelSelects(m);
+    saveModels();
+  }
+  showPage('overview');
+  const n = parseDict(els.dictInput.value).total;
+  els.setupMsg.textContent = `読み込みました（辞書 ${n} 語` + (data.apiKey ? '・API キーあり' : '') + '）。';
+};
+
+async function callModelOnce(model, sys, text, key) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key || getKey(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: sys + (dict.vocab.length ? '\n\n辞書（この表記を使う）：' + dict.vocab.join('、') : '') }] },
+      contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { temperature: 0.2 } }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const msg = (j.error && j.error.message) || ('HTTP ' + r.status);
+    const noFree = r.status === 429 && /limit: 0\b/.test(msg);
+    const err = new Error(noFree ? `このモデル（${model}）は有料枠のみです。設定でモデルを選び直してください。`
+      : r.status === 429 ? '無料枠の上限に達しました。しばらく待ってからもう一度押してください。'
+      : r.status === 503 ? '混み合っています。少し待ってからもう一度押してください。'
+      : /API key/i.test(msg) ? 'API キーが無効です。' : 'うまくいきませんでした：' + msg);
+    err.unusable = noFree || r.status === 404;
+    throw err;
+  }
+  return applyDict(((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [])
+    .map((p) => p.text || '').join('')).trim();
+}
+
+async function connectMicrophone(id, onBlock, onInterrupt, compare = false) {
+  // AudioContext はタップの処理の中で作る（iOS の制約）
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const resumeP = ctx.resume();
+  resumeP.catch(() => {});
+  // 会議室では通話用の音声処理との二重補正を避ける。未対応でも録音を拒否しない。
+  const room = roomMic || compare;
+  const systemProcessing = !rawMic && !room;
+  const audio = deviceMic && !compare ? { channelCount: 1, autoGainControl: { ideal: true } } : {
+    channelCount: 1, echoCancellation: systemProcessing,
+    noiseSuppression: systemProcessing, autoGainControl: systemProcessing
+  };
+  const incoming = await navigator.mediaDevices.getUserMedia({ audio });
+  if (id !== attempt) { incoming.getTracks().forEach(t => t.stop()); return; }
+  stream = incoming;
+  for (const track of stream.getAudioTracks()) {
+    const interrupt = () => { if (id === attempt) onInterrupt(); };
+    track.onended = interrupt;
+    track.onmute = interrupt;
+  }
+  await resumeP;
+  if (id !== attempt) return;
+  const url = workletUrl;
+  try { await ctx.audioWorklet.addModule(url); }
+  catch (error) {
+    if (id !== attempt) return;
+    if (!url.startsWith('blob:')) throw error;
+    await ctx.audioWorklet.addModule('../pcm-worklet.js?v=' + VERSION);
+  }
+  if (id !== attempt) return;
+  const systemGain = room && stream.getAudioTracks()[0]?.getSettings?.().autoGainControl === true;
+  node = new AudioWorkletNode(ctx, 'pcm-worklet', {
+    processorOptions: { rawMic, room, systemGain, compare, debug: audioDebug && !compare, pickup: 'auto',
+      // Android の自動ゲインは引き続きオフ。原音・端末補正・比較用の経路はそのまま。
+      filters: null }
+  });
+  node.port.onmessage = (e) => { if (id === attempt) onBlock(e.data); };
+  ctx.createMediaStreamSource(stream).connect(node);
+}
+
+function audioMessage(buf) {
+  const b = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return JSON.stringify({ realtimeInput: { audio: { data: btoa(bin), mimeType: 'audio/pcm;rate=16000' } } });
+}
+
+// 音声の送り終わりを伝え、確定文が届くか一定時間たつまで待つ
+function cleanupAudio() {
+  if (node) { try { node.port.onmessage = null; node.disconnect(); } catch (e) {} node = null; }
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  if (ctx) { try { ctx.close(); } catch (e) {} ctx = null; }
+}
+
+const icon = (id,cls='') => '<svg aria-hidden="true" class="'+cls+'"><use href="#'+id+'"/></svg>';
+const sheet = $('sheet'), inside = $('inside');
+const systemDark = matchMedia('(prefers-color-scheme:dark)');
+let theme = 'system', fontSize = 18;
+function applyTheme(){
+  document.documentElement.dataset.theme = theme === 'system' ? (systemDark.matches?'dark':'light') : theme;
+}
+applyTheme();
+systemDark.addEventListener('change',applyTheme);
+
+function openSheet(title){
+  $('title').textContent=title;
+  inside.replaceChildren();
+  if(!sheet.open) sheet.showModal();
+  sheet.scrollTop=0;
+  $('close').focus({preventScroll:true});
+}
+$('close').onclick=()=>sheet.close();
+sheet.onclick=e=>{
+  if(e.target!==sheet) return;
+  const r=sheet.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) sheet.close();
+};
+function button(parent,cls,html,action){
+  const b=document.createElement('button');
+  b.className=cls;
+  b.innerHTML=html;
+  b.onclick=action;
+  parent.append(b);
+  return b;
+}
+function info(text,parent=inside){
+  const p=document.createElement('p');
+  p.className='info';
+  p.textContent=text;
+  parent.append(p);
+}
+// Home owns only its mode and notes. The production draft remains independent.
+const HOME = 's2t_home_', RATE = 16000;
+let mode = setting('mode') || 'VERBATIM';
+let timing = localStorage.getItem(HOME+'timing') === 'record' ? 'record' : 'instant';
+let attempt = 0, job = null, current = null, notice = '', storageWarning = '';
+const clock = seconds => [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+function provider(next) {
+  if (next === 'instant') return 'live';
+  const choice = localStorage.getItem(MEETING_ENGINE);
+  return choice === 'groq' || (choice !== 'gemini' && groqSettings()) ? 'groq' : 'google';
+}
+const label = { live:'Gemini Live', google:'Gemini', groq:'Groq' };
+const service = { live:'Gemini Live', google:'Gemini Transcribe 1', groq:'Groq Whisper Large V3' };
+function keyFor(id) { return id === 'groq' ? groqSettings()?.key : getKey(); }
+function ensureKey(id) {
+  if (keyFor(id)) return true;
+  openSetup();
+  showPage(id === 'groq' ? 'groq' : 'key');
+  els.setupErr.textContent = service[id] + ' の API キーを設定してください。';
+  return false;
+}
+function readNotes() {
+  const notes = [];
+  for (let i=0;i<localStorage.length;i++) {
+    const key=localStorage.key(i);
+    if (!key?.startsWith(HOME+'note_')) continue;
+    try {
+      const note=JSON.parse(localStorage.getItem(key));
+      if (note.id===key && typeof note.text==='string') notes.push(note);
+    } catch {}
+  }
+  return notes.sort((a,b)=>b.date-a.date);
+}
+function content() {
+  if (!job) return current?.text || '';
+  return [job.previous?.text, ...job.parts.map(p=>join(p.text,p.interim))].filter(Boolean).join('\n\n');
+}
+function saveNote() {
+  const text=content();
+  if (!text || text === job.previous?.text) return;
+  current={id:job.id,date:Date.now(),text,seconds:job.seconds};
+  try {
+    localStorage.setItem(current.id,JSON.stringify(current));
+    storageWarning='';
+  } catch { storageWarning='保存容量が不足しています。本文をコピーしてください。'; }
+}
+function showNotes() {
+  openSheet('ノート');
+  const notes=readNotes();
+  if(!notes.length) info('文字起こしが終わると、この端末にノートが残ります。');
+  for(const n of notes) {
+    const row=button(inside,'note','<span class="stamp">'+icon('file')+'</span><span class="row-text"><b></b><small></small></span>'+icon('chevron','next'),()=>{
+      openSheet('ノート');
+      info(new Date(n.date).toLocaleString('ja-JP')+'　'+clock(n.seconds));
+      const body=document.createElement('p');
+      body.className='transcript';
+      body.textContent=n.text;
+      const tools=document.createElement('div');
+      tools.className='tools';
+      inside.append(body,tools);
+      button(tools,'',icon('mic')+'このノートを開く',()=>{
+        if(!leaveNote())return;
+        sheet.close();current=n;notice='';render();$('take').scrollTop=0;
+      });
+      button(tools,'remove','削除',()=>{
+        if(!confirm('このノートを削除しますか？'))return;
+        localStorage.removeItem(n.id);
+        if(n.id===current?.id){current=null;notice='';render();}
+        showNotes();
+      });
+    });
+    row.querySelector('b').textContent=n.text.split('\n')[0];
+    row.querySelector('small').textContent=new Date(n.date).toLocaleString('ja-JP')+'　'+clock(n.seconds);
+  }
+}
+function leaveNote() {
+  if(storageWarning && !confirm('未保存の本文を閉じますか？'))return false;
+  storageWarning='';return true;
+}
+$('all').onclick=showNotes;
+$('newNote').onclick=()=>{
+  if(!leaveNote())return;
+  current=null;notice='';render();$('live').focus({preventScroll:true});
+};
+function paintText() {
+  const area=$('take'),follow=area.scrollHeight-area.scrollTop-area.clientHeight<48;
+  const text=content();
+  if($('sample').textContent!==text)$('sample').textContent=text;
+  if(follow)area.scrollTop=area.scrollHeight;
+}
+function render() {
+  const phase=job?.phase, running=phase==='recording', retry=phase==='retry';
+  const busy=!!job && !running && !retry;
+  const id=job?.provider || provider(timing);
+  $('recorder').dataset.mode=timing;
+  $('instantMode').setAttribute('aria-pressed',timing==='instant');
+  $('recordMode').setAttribute('aria-pressed',timing==='record');
+  $('instantMode').disabled=$('recordMode').disabled=busy||retry;
+  $('all').disabled=!!job;
+  $('openSetup').disabled=!!job&&!retry;
+  document.body.classList.toggle('running',running);
+  $('state').textContent=running?'録音中':busy?'処理中':'文字起こし';
+  $('provider').textContent=label[id];
+  $('elapsed').hidden=!running;
+  $('fileMode').hidden=timing!=='record'||!!job||!!current;
+  $('actions').hidden=!!job||!current;
+  $('symbol').setAttribute('href',running?'#stop':retry?'#file':'#mic');
+  const action=running?'停止':retry?'文字起こしを再試行':busy?job.progress:current?'録音再開':'録音開始';
+  $('startTitle').textContent=busy||retry?action:'タップで'+action;
+  $('take').setAttribute('aria-label',action);
+  $('take').setAttribute('aria-disabled',String(busy||retry));
+  $('live').disabled=busy;
+  $('hint').dataset.error=String(!!(notice||storageWarning));
+  $('hint').textContent=storageWarning||notice||(busy?'':running?
+    (id==='live'?'':'この区間は停止後に文字起こしします。'):
+    current?'':timing==='instant'?'話した言葉をその場で文字にします。':'録音を止めると、全文を文字にします。');
+  $('recovery').hidden=!retry;
+  paintText();
+}
+async function keepScreen() {
+  const owner=job;
+  if(!owner || owner.lock || document.hidden || !navigator.wakeLock)return;
+  try {
+    const lock=await navigator.wakeLock.request('screen');
+    if(job!==owner||owner.phase==='retry'||owner.lock){await lock.release();return;}
+    owner.lock=lock;
+    lock.onrelease=()=>{if(owner.lock===lock)owner.lock=null;};
+  } catch {}
+}
+function releaseScreen() {
+  job.lock?.release().catch(()=>{});job.lock=null;
+}
+document.addEventListener('visibilitychange',()=>{
+  if (!document.hidden && job && job.phase!=='retry') keepScreen();
+});
+
+// A mode change starts a new interval in the same capture. Never re-send Live
+// audio to the batch service, or send a recording interval over the socket.
+function addPart(id) {
+  const part={id,text:'',interim:'',buffers:[],offset:0};
+  job.provider=id;
+  job.parts.push(part);
+  if(id==='live')connectLive(part);
+  return part;
+}
+function connectLive(part) {
+  const ws=new WebSocket(WS_BASE+'?key='+encodeURIComponent(getKey()));
+  part.ws=ws;
+  const valid=()=>part.ws===ws;
+  const send=payload=>ws.send(JSON.stringify(payload));
+  function close() {
+    if(!valid())return;
+    clearTimeout(part.timeout);
+    part.ws=null;
+    ws.close();
+    part.text=join(part.text,part.interim);
+    part.interim='';
+    part.resolve?.();
+    paintText();
+  }
+  function fail() {
+    if(!valid())return;
+    const active=job.phase==='recording' && job.parts.at(-1)===part && !part.ending;
+    close();
+    if(active && part.ready && job.reconnects++<MAX_RETRY) {
+      notice='Live に再接続しています。';
+      addPart('live');
+      render();
+    } else if(active) {
+      notice='Live の接続が切れました。受信済みの文字を残して停止しました。';
+      stop();
+    } else if(!part.text) {
+      notice='Live の一部を受信できませんでした。';
+    }
+  }
+  function finish() {
+    if(!valid()||!part.ready||part.flushed)return;
+    if(ws.readyState!==WebSocket.OPEN){fail();return;}
+    part.flushed=true;
+    send({realtimeInput:{audioStreamEnd:true}});
+    clearTimeout(part.timeout);
+    part.timeout=setTimeout(close,FINAL_WAIT_MS);
+  }
+  part.end=()=>{
+    if(!part.ending) {
+      part.ending=new Promise(resolve=>{part.resolve=resolve;});
+      if(!valid())part.resolve();
+      else finish();
+    }
+    return part.ending;
+  };
+  part.timeout=setTimeout(fail,12000);
+  ws.onopen=()=>{
+    if(!valid()||ws.readyState!==WebSocket.OPEN)return;
+    send({setup:{
+      model:'models/'+modelFor('live'),generationConfig:{responseModalities:['TEXT']},
+      inputAudioTranscription:{languageCodes:['ja-JP'],mode,...(dict.vocab.length?{customVocabulary:dict.vocab}:{})}
+    }});
+  };
+  ws.onerror=ws.onclose=fail;
+  ws.binaryType='arraybuffer';
+  ws.onmessage=ev=>{
+    if(!valid())return;
+    let m;
+    try{m=JSON.parse(typeof ev.data==='string'?ev.data:new TextDecoder().decode(ev.data));}catch{return;}
+    if(m.error){fail();return;}
+    if(m.setupComplete && !part.ready) {
+      if(ws.readyState!==WebSocket.OPEN){fail();return;}
+      clearTimeout(part.timeout);
+      part.ready=true;
+      part.since=Date.now();
+      if(notice==='Live に再接続しています。'){notice='';render();}
+      for(const b of part.buffers)ws.send(audioMessage(b));
+      part.buffers=[];
+      if(part.ending)finish();
+    }
+    const sc=m.serverContent;
+    if(sc?.interimInputTranscription?.text) {
+      part.interim=applyDict(sc.interimInputTranscription.text);
+      paintText();
+    }
+    if(sc?.inputTranscription?.text?.trim()) {
+      const text=applyDict(tidy(sc.inputTranscription.text)).trim();
+      part.text=mode==='SMART'?text:join(part.text,text);
+      part.interim='';
+      paintText();saveNote();
+      if(part.flushed){clearTimeout(part.timeout);part.timeout=setTimeout(close,450);}
+    }
+    if(m.goAway && !part.ending && job.phase==='recording' && job.parts.at(-1)===part)rotateLive(part);
+  };
+}
+function rotateLive(part) {
+  part.end();
+  addPart('live');
+}
+function capture(buffer) {
+  if(job?.phase!=='recording')return;
+  const p=job.parts.at(-1);
+  if(p.id!=='live'||!p.ready)p.buffers.push(buffer);
+  else if(p.ws?.readyState===WebSocket.OPEN) {
+    p.ws.send(audioMessage(buffer));
+    if(Date.now()-p.since>=ROTATE_SEC*1000)rotateLive(p);
+  }
+}
+function select(next) {
+  if(next===timing || (job&&job.phase!=='recording'))return;
+  if(job) {
+    const id=provider(next);
+    if(!keyFor(id)){notice='停止後、設定から '+service[id]+' のキーを入力してください。';render();return;}
+    job.parts.at(-1).end?.();
+    addPart(id);
+  }
+  notice='';timing=next;
+  try{localStorage.setItem(HOME+'timing',timing);}catch{}
+  render();
+}
+$('instantMode').onclick=()=>select('instant');
+$('recordMode').onclick=()=>select('record');
+
+function prepare(id,progress) {
+  notice='';
+  job={id:current?.id||HOME+'note_'+crypto.randomUUID(),previous:current,seconds:current?.seconds||0,
+    provider:id,phase:'starting',progress,parts:[],reconnects:0};
+  keepScreen();
+  render();
+}
+async function start() {
+  const id=provider(timing);
+  if(!ensureKey(id))return;
+  const token=++attempt;
+  prepare(id,'マイクを準備中…');
+  try {
+    await connectMicrophone(token,capture,()=>{
+      notice='マイクの入力が中断されました。';
+      stop();
+    });
+    if(token!==attempt)return;
+    job.phase='recording';
+    addPart(id);
+    const start=performance.now();
+    function tick() {
+      job.seconds=(job.previous?.seconds||0)+Math.floor((performance.now()-start)/1000);
+      $('elapsed').textContent=clock(job.seconds);
+    }
+    tick();job.timer=setInterval(tick,250);
+    render();$('take').scrollTop=$('take').scrollHeight;
+  } catch(e) {
+    if(token!==attempt)return;
+    ++attempt;cleanupAudio();releaseScreen();job=null;
+    notice=e.name==='NotAllowedError'?'マイクの使用を許可してください。':'録音を開始できません。マイクとブラウザの設定を確認してください。';
+    render();
+  }
+}
+async function stop() {
+  if(!job||!['starting','recording'].includes(job.phase))return;
+  ++attempt;clearInterval(job.timer);
+  job.phase='finishing';job.progress='文字を確定中…';
+  cleanupAudio();render();
+  await Promise.all(job.parts.map(p=>p.end?.()));
+  await processRecording();
+}
+// Each completed slice advances the retry cursor only after a successful response.
+function audioBlob(p) {
+  if(!p.audio){p.audio=new Blob(p.buffers);p.buffers=[];}
+  return p.audio;
+}
+async function processRecording() {
+  job.phase='processing';job.progress='文字起こし中…';
+  keepScreen();render();
+  try {
+    for(const p of job.parts) {
+      if(p.id==='live')continue;
+      const audio=audioBlob(p), total=audio.size/2;
+      while(p.offset<total) {
+        job.provider=p.id;
+        job.progress='文字起こし中　'+clock(Math.floor(p.offset/RATE))+' / '+clock(Math.ceil(total/RATE));
+        render();
+        const block=new Int16Array(await audio.slice(p.offset*2,(p.offset+RATE*60)*2).arrayBuffer());
+        const end=p.offset+block.length<total ? RATE*48+MeetingAI.whisperCut(block.subarray(RATE*48)) : block.length;
+        const pcm=block.subarray(0,end), key=keyFor(p.id);
+        if(!key)throw Error('key');
+        const ctrl=new AbortController(), signal=ctrl.signal;
+        const timer=setTimeout(()=>ctrl.abort(),90000);
+        try {
+          const text=p.id==='groq'?(await MeetingAI.transcribeGroq({pcm,start:p.offset,key,signal})).map(r=>r.text).join('\n'):
+            await MeetingAI.compareClip(pcm,key,signal);
+          p.text=[p.text,applyDict(text)].filter(Boolean).join('\n');
+          p.offset+=end;
+          saveNote();paintText();
+        } finally {clearTimeout(timer);}
+      }
+    }
+    const recordings=job.parts.filter(p=>p.id!=='live' && p.audio?.size);
+    if(recordings.length && recordings.every(p=>!p.text)){
+      for(const p of recordings)p.offset=0;
+      job.phase='retry';releaseScreen();
+      notice='録音から文字を認識できませんでした。音声を保存できます。';
+      render();return;
+    }
+    complete();
+  } catch(err) {
+    job.phase='retry';releaseScreen();
+    const limit=err.status===429||err.message?.includes('(429)');
+    notice=(limit?'利用上限に達しました。':'文字起こしに失敗しました。')+'この画面で未処理の区間から再試行できます。';
+    render();
+  }
+}
+function complete() {
+  if(!content()||content()===job.previous?.text)notice ||= '文字を認識できませんでした。';
+  saveNote();releaseScreen();job=null;render();
+}
+const recovery=document.createElement('div');
+recovery.id='recovery';recovery.className='tools';
+$('live').before(recovery);
+button(recovery,'','音声を保存',async()=>{
+  const blocks=job.parts.filter(p=>p.id!=='live').map(audioBlob);
+  const pcm=new Int16Array(await new Blob(blocks).arrayBuffer());
+  await shareFile(new File([MeetingAI.wavBlob(pcm)],'録音_'+stamp(true)+'.wav',{type:'audio/wav'}));
+});
+button(recovery,'remove','中止',()=>{
+  if(!confirm('再試行を中止し、未処理の音声を破棄しますか？'))return;
+  notice='文字起こしを中止しました。';complete();
+});
+$('live').onclick=()=>{
+  if(!job)start();
+  else if(job.phase==='recording')stop();
+  else if(job.phase==='retry'&&ensureKey(job.provider)){notice='';processRecording();}
+};
+window.addEventListener('beforeunload',e=>{
+  if(job||storageWarning){e.preventDefault();e.returnValue='';}
+});
+window.addEventListener('pagehide',()=>{if(job?.phase==='recording')stop();});
+
+$('fileMode').onclick=()=>{
+  if(job||current||timing!=='record'||!ensureKey(provider(timing)))return;
+  $('audioFile').value='';$('audioFile').click();
+};
+$('audioFile').onchange=()=>{
+  const file=$('audioFile').files?.[0];
+  if(!file||job||current||timing!=='record')return;
+  const id=provider(timing);
+  openSheet('音声を読み込む');
+  info(file.name);
+  info(service[id]+' に音声を送信します。');
+  const tools=document.createElement('div');tools.className='tools';inside.append(tools);
+  button(tools,'',icon('file')+'文字起こしを開始',async()=>{
+    sheet.close();
+    if(job||!ensureKey(id))return;
+    prepare(id,'音声を読み込み中…');
+    try {
+      const decoder=new OfflineAudioContext(1,1,RATE);
+      const decoded=await decoder.decodeAudioData(await file.arrayBuffer());
+      if(!decoded.length||decoded.sampleRate!==RATE)throw Error();
+      const part=addPart(id);
+      const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
+      for(let i=0;i<decoded.length;i+=RATE*60) {
+        const block=new Int16Array(Math.min(RATE*60,decoded.length-i));
+        for(let j=0;j<block.length;j++) {
+          let value=0;
+          for(const channel of channels)value+=channel[i+j];
+          block[j]=Math.max(-32768,Math.min(32767,Math.round(value*32768/channels.length)));
+        }
+        part.buffers.push(block.buffer);
+      }
+      job.seconds=Math.round(decoded.duration);
+    } catch {
+      notice='音声を読み込めません。ファイル形式と空きメモリを確認してください。';
+      releaseScreen();job=null;render();return;
+    }
+    processRecording();
+  });
+};
+render();
+$('copyNow').onclick=async()=>{
+  const copy=$('copyNow');
+  try{
+    await navigator.clipboard.writeText(current.text);
+    copy.textContent='コピー済み';
+  }catch{
+    const range=document.createRange();range.selectNodeContents($('sample'));
+    const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
+    copy.textContent='選択済み';
+  }
+  setTimeout(()=>copy.innerHTML=icon('copy'),1400);
+};
+// A scroll, selection or long press in the transcript should not toggle recording.
+const area=$('take');
+let gesture;
+area.onpointerdown=e=>{gesture={x:e.clientX,y:e.clientY,at:performance.now(),moved:false}};
+area.onpointermove=e=>{
+  if(gesture && Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>9)gesture.moved=true;
+};
+area.onpointercancel=()=>{if(gesture)gesture.moved=true};
+area.onclick=e=>{
+  const g=gesture;gesture=null;
+  if(e.detail && g && (g.moved||performance.now()-g.at>500))return;
+  if(!window.getSelection().isCollapsed)return;
+  $('live').click();
+};
+area.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)$('live').click()}};
+</script>
+</body>
+</html>
