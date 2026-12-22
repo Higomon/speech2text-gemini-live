@@ -369,6 +369,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #setup{--card:#f2f2f7;--bg:var(--panel);--fg:var(--ink);--rec:var(--red);--accent:var(--blue);--tintBg:var(--tint);--success:var(--teal);--shade:var(--veil);margin:auto}
 [data-theme=dark] #setup{--card:#000}
 #setup .group{display:block}
+#setup .keyActions+.group{margin-top:12px}
 #setup button{gap:8px}
 #setup .entry,#setup .keyRow{justify-content:flex-start}
 #setup .sizes{display:flex;gap:8px}
@@ -633,7 +634,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 12.6a5.5 5.5 0 1 1 4 0v1.8l-1.7 1.7 1.7 1.7-1.7 1.7 1.1 1.1-1.7 1.7L10 21z"/><circle cx="12" cy="5.7" r="1.1" fill="currentColor" stroke="none"/></svg>
           <input id="keyInput" aria-label="Gemini API キー" aria-describedby="setupErr keyInputState" type="password" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="API キーを貼り付け">
           <span class="keySaved" id="keyInputState" role="status" hidden>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.5" fill="currentColor" stroke="none"/><path d="M4.6 8.1 7 10.6 11.6 5.3" stroke="var(--bg)"/></svg>保存済み
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.5" fill="currentColor" stroke="none"/><path d="M4.6 8.1 7 10.6 11.6 5.3" stroke="var(--bg)"/></svg><span class="storageLabel">保存済み</span>
           </span>
         </label>
       </div>
@@ -652,7 +653,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4q0-1.5 1.5-1.5h3Q15 2.5 15 4v2M5 6l.8 13.5Q6 21.5 8 21.5h8q2 0 2.2-2L19 6M10 10v8m4-8v8"/></svg>キーを削除
         </button>
       </div>
-      <p class="setupNote">キーはこの端末に保存し、Google への接続に使います。</p>
+      <div class="group"><label class="choice"><input type="checkbox" id="rememberGemini"><span>この端末にキーを保存<small>オフの場合はこのタブだけで使います。</small></span></label></div>
       <details>
         <summary>キーと録音データの扱い</summary>
         <label><input type="checkbox" id="showKey">保存したキーを表示</label>
@@ -671,7 +672,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 12.6a5.5 5.5 0 1 1 4 0v1.8l-1.7 1.7 1.7 1.7-1.7 1.7 1.1 1.1-1.7 1.7L10 21z"/><circle cx="12" cy="5.7" r="1.1" fill="currentColor" stroke="none"/></svg>
           <input id="groqInput" aria-label="Groq API キー" aria-describedby="setupErr groqInputState" type="password" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="API キーを貼り付け">
           <span class="keySaved" id="groqInputState" role="status" hidden>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.5" fill="currentColor" stroke="none"/><path d="M4.6 8.1 7 10.6 11.6 5.3" stroke="var(--bg)"/></svg>保存済み
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.5" fill="currentColor" stroke="none"/><path d="M4.6 8.1 7 10.6 11.6 5.3" stroke="var(--bg)"/></svg><span class="storageLabel">保存済み</span>
           </span>
         </label>
       </div>
@@ -846,7 +847,6 @@ setSize(localStorage.getItem('s2t_preview_size') || '19');
 document.querySelectorAll('[data-size]').forEach(b => {
   b.onclick = () => { localStorage.setItem('s2t_preview_size', b.dataset.size); setSize(b.dataset.size); };
 });
-function getKey() { return setting('gemini_api_key') || ''; }
 const GROQ_STORE = 's2t_trial54_preview_groq';
 const MEETING_ENGINE = 's2t_trial54_preview_meeting_engine';
 const validGroqKey = key => /^gsk_[A-Za-z0-9_-]{20,}$/.test(key);
@@ -880,7 +880,10 @@ function keyState(field, saved) {
   const stored = !!saved;
   field.placeholder = stored ? '••••••••••••' : 'API キーを貼り付け';
   const ready = stored && (!field.value || field.value === saved);
-  $(field.id + 'State').hidden = !ready;
+  const badge = $(field.id + 'State');
+  badge.hidden = !ready;
+  if (ready) badge.querySelector('.storageLabel').textContent =
+    sessionStorage.getItem(gemini ? KEY_STORE : GROQ_STORE) ? 'このタブのみ' : '保存済み';
   $(gemini ? 'testGemini' : 'testGroq').hidden = !ready;
   $(gemini ? 'deleteKey' : 'deleteGroq').hidden = !stored;
   if (gemini) els.showKey.parentElement.hidden = !stored;
@@ -959,6 +962,7 @@ function showPage(page) {
   }
   if (page === 'key') {
     els.showKey.closest('details').open = false;
+    $('rememberGemini').checked = remembersGemini();
     keyState(els.keyInput, getKey());
   }
   $('closeSetup').hidden = !home;
@@ -1196,24 +1200,62 @@ function saveModels() {
   liveOverride = null;
   liveTried.clear();
 }
-function saveApiKey(key) {
-  if (key) localStorage.setItem(KEY_STORE, key);
-  else localStorage.removeItem(KEY_STORE);
-  localStorage.removeItem('s2t_gemini_api_key');
+// Read pre-existing device keys in place. Never copy a tab-only key to
+// persistent storage just because the settings page was opened or reloaded.
+const LEGACY_GEMINI = 's2t_gemini_api_key';
+function getKey() {
+  return sessionStorage.getItem(KEY_STORE) || setting('gemini_api_key') || '';
+}
+function remembersGemini() {
+  return !sessionStorage.getItem(KEY_STORE) && !!setting('gemini_api_key');
+}
+function storeCredential(name, value, remember) {
+  const target = remember ? localStorage : sessionStorage;
+  const other = remember ? sessionStorage : localStorage;
+  // Keep the previous copy intact if writing to the new location fails.
+  if (value) target.setItem(name, value);
+  else target.removeItem(name);
+  other.removeItem(name);
+  if (name === KEY_STORE) localStorage.removeItem(LEGACY_GEMINI);
+}
+function saveApiKey(key, remember = $('rememberGemini').checked) {
+  storeCredential(KEY_STORE, key, remember);
   liveOverride = null;
   liveTried.clear();
   resetModelList();
   notice = '';
 }
-document.querySelectorAll('input[name=mode]').forEach(r => { r.onchange = saveMode; });
-els.dictInput.oninput = saveDictionary;
 function saveGroq(key) {
   const speakers = $('groqSpeakers').checked;
-  const remember = $('rememberGroq').checked;
-  (remember ? localStorage : sessionStorage).setItem(GROQ_STORE, JSON.stringify({key, speakers}));
-  (remember ? sessionStorage : localStorage).removeItem(GROQ_STORE);
+  storeCredential(GROQ_STORE, key && JSON.stringify({key, speakers}), $('rememberGroq').checked);
 }
-
+function bindStorageChoice(box, field, read, save, remove, page, name) {
+  box.onchange = () => {
+    els.setupErr.textContent = '';
+    const key = read();
+    if (!key) return;
+    try {
+      save(key);
+      keyState(field, read());
+    } catch {
+      box.checked = !box.checked;
+      els.setupErr.textContent = '保存先を変更できませんでした。';
+    }
+  };
+  remove.onclick = () => {
+    if (!confirm(name + ' キーを削除しますか？')) return;
+    try {
+      save('');
+      showPage(page);
+    } catch {
+      els.setupErr.textContent = 'キーを削除できませんでした。';
+    }
+  };
+}
+bindStorageChoice($('rememberGemini'), els.keyInput, getKey, saveApiKey, $('deleteKey'), 'key', 'Gemini');
+bindStorageChoice($('rememberGroq'), $('groqInput'), () => groqSettings()?.key, saveGroq, $('deleteGroq'), 'groq', 'Groq');
+document.querySelectorAll('input[name=mode]').forEach(r => { r.onchange = saveMode; });
+els.dictInput.oninput = saveDictionary;
 // 貼り付けはすぐ保存。手入力は途中の値を保存せず、確定時にだけ検査する。
 function bindKeyInput(field, read, valid, save, prefix) {
   const help = field.closest('section').querySelector('.keyHelp');
@@ -1251,36 +1293,6 @@ function bindKeyInput(field, read, valid, save, prefix) {
 }
 bindKeyInput(els.keyInput, getKey, validKey, saveApiKey, 'AIza');
 bindKeyInput($('groqInput'), () => groqSettings()?.key, validGroqKey, saveGroq, 'gsk_');
-for (const box of [$('groqSpeakers'), $('rememberGroq')]) {
-  box.onchange = () => {
-    els.setupErr.textContent = '';
-    if (box === $('groqSpeakers') && box.checked && !getKey()) {
-      box.checked = false;
-      els.setupErr.textContent = '話者を分けるには、先に Gemini キーを設定してください。';
-      return;
-    }
-    const saved = groqSettings();
-    if (!saved) return;
-    try { saveGroq(saved.key); }
-    catch {
-      box.checked = !box.checked;
-      els.setupErr.textContent = '設定を保存できませんでした。';
-    }
-  };
-}
-$('deleteKey').onclick = () => {
-  if (!confirm('この端末から Gemini キーを削除しますか？')) return;
-  saveApiKey('');
-  showPage('key');
-};
-$('deleteGroq').onclick = () => {
-  if (!confirm('Groq キーを削除しますか？')) return;
-  localStorage.removeItem(GROQ_STORE);
-  sessionStorage.removeItem(GROQ_STORE);
-  if (localStorage.getItem(MEETING_ENGINE) === 'groq') localStorage.removeItem(MEETING_ENGINE);
-  showPage('groq');
-};
-
 // ---------- 設定の書き出し・読み込み ----------
 function stamp(withSeconds = false) {
   const d = new Date();
@@ -1331,7 +1343,10 @@ els.importFile.onchange = async () => {
     document.querySelector('input[name=mode][value="' + data.mode + '"]').checked = true;
     saveMode();
   }
-  if (data.apiKey) saveApiKey(data.apiKey);
+  if (data.apiKey) {
+    try { saveApiKey(data.apiKey, remembersGemini()); }
+    catch { els.setupErr.textContent = 'キーを保存できませんでした。'; return; }
+  }
   if (data.models && typeof data.models === 'object') {
     const m = {}; Object.keys(MODEL_SELECTS).forEach((k) => { if (typeof data.models[k] === 'string') m[k] = data.models[k]; });
     fillModelSelects(m);
