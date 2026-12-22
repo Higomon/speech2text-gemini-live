@@ -460,6 +460,41 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #panel .cancelDelete svg{stroke-width:2.2}
 #panel .deleteActions button:active{transform:scale(.97)}
 @media(max-width:360px){#panel.deleteConfirm{padding:18px 16px 16px}#panel .deleteTarget{gap:10px}#panel .deleteTarget small{font-size:12px}}
+.modeBar{display:flex;gap:10px;align-items:stretch;width:min(100%,520px);margin:auto;min-width:0}
+.modeBar .modes{flex:1;width:auto}
+.people{display:flex;align-items:center;justify-content:center;gap:6px;position:relative;color:var(--blue);font-weight:600;border-radius:14px;background:var(--panel);border:1px solid var(--line);width:110px;font-size:15px}
+.people svg{width:21px;height:21px}
+.people svg:last-of-type{width:12px}
+.people select{appearance:none;-webkit-appearance:none;min-height:44px;position:absolute;inset:0;width:100%;height:100%;cursor:pointer;font-size:16px;opacity:0}
+.people:focus-within{outline:2px solid var(--blue)}
+.people:has(:disabled){color:var(--sub);background:transparent}
+.people:has(:disabled) svg:last-of-type{display:none}
+.people:has(:disabled) select{cursor:default}
+#meetingTabs{display:flex;flex:none;background:var(--quiet);border-radius:13px;padding:3px;margin:10px var(--pad) 0}
+#meetingTabs button{flex:1;border-radius:10px;font-weight:600;font-size:15px;color:var(--sub)}
+#meetingTabs [aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #0002}
+#meetingView{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 var(--pad);font-size:var(--size);line-height:1.7;overflow-wrap:anywhere}
+#meetingView p{white-space:pre-wrap;padding:0 0 16px}
+#meetingView article+article{border-top:1px solid var(--line)}
+#meetingView article>div{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px}
+#meetingView article button{font-size:15px;font-weight:600;gap:8px;color:var(--blue);min-width:0}
+#meetingView time,#meetingView small,#analysisStatus{font-size:13px;color:var(--sub)}
+#meetingView time{font-variant-numeric:tabular-nums;white-space:nowrap}
+#meetingView small{display:block;margin:12px 0}
+#meetingView .minutesText{padding-top:12px}
+#meetingView .createMinutes{border-radius:14px;gap:8px;background:var(--tint);color:var(--blue);font-size:16px;font-weight:600;padding:0 20px;margin:20px auto 0}
+#meetingView .createMinutes+small{text-align:center}
+#analysisStatus{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 var(--pad);min-height:36px}
+#analysisStatus button{flex:none;font-weight:600;font-size:15px;color:var(--blue)}
+#postActions:has(#tidyBtn[hidden]){grid-template-columns:1fr 56px}
+#inside .speakerName{font-size:16px;padding:12px;width:100%;border:none;border-radius:12px;background:var(--quiet);margin:8px 0}
+#inside .assignSpeaker{overflow-wrap:anywhere;text-align:left}
+@media(max-width:370px){.people{width:94px;gap:4px;font-size:14px}.modeBar{gap:6px}.modeBar .modes button{font-size:15px}}
+@media(max-height:480px){#meetingTabs{margin-top:3px}#meetingView p{padding-bottom:5px}
+  .frame:has(#meetingTabs:not([hidden])){overflow:auto;grid-template-rows:auto auto minmax(255px,1fr)}
+  #meetingTabs{margin-inline:12px}
+  #analysisStatus{min-height:30px}
+}
 </style>
 </head>
 <body>
@@ -481,11 +516,27 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
     <h1>Speech2Text</h1>
     <button id="openSetup" class="nav" aria-label="設定"><svg aria-hidden="true"><use href="#gear"/></svg></button>
   </header>
-  <div class="modes" id="modes" role="group" aria-label="文字起こしのタイミング">
+  <div class="modeBar"><div class="modes" id="modes" role="group" aria-label="文字起こしのタイミング">
     <button id="instantMode" aria-pressed="false" aria-label="Live、その場で文字起こし"><span lang="en">Live</span></button>
     <button id="recordMode" aria-pressed="false" aria-label="録音、停止後に文字起こし">録音</button>
   </div>
-  <main id="recorder">
+  <label class="people">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7.5" r="3.6"/><path d="M2 20c0-7.8 14-7.8 14 0"/><path id="extraPerson" d="M16 4a3.6 3.6 0 0 1 0 7m1 3q5 1 5 6"/></svg>
+  <span id="peopleLabel">1人</span>
+  <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg>
+  <select id="people" aria-label="話す人数">
+    <option value="1">1人</option>
+    <option value="auto">複数人（自動）</option>
+    <option value="2">2人</option>
+    <option value="3">3人</option>
+    <option value="4">4人</option>
+    <option value="5">5人</option>
+    <option value="6">6人</option>
+    <option value="7">7人</option>
+    <option value="8">8人</option>
+  </select>
+</label>
+</div><main id="recorder">
     <div class="status">
       <h2><span id="state">文字起こし</span><span id="provider"></span></h2>
       <button id="fileMode" hidden><svg aria-hidden="true"><use href="#folder"/></svg>音声を読み込む</button>
@@ -495,7 +546,17 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
       </div>
     </div>
     <div id="take" role="button" tabindex="0" aria-label="録音開始"><p id="sample"></p><p id="hint" role="status"></p></div>
-    <div id="editorBox" hidden><textarea id="editor" aria-label="文字起こし結果を編集" autocapitalize="off" spellcheck="false"></textarea></div>
+    <div id="editorBox" hidden><div id="meetingTabs" role="group" aria-label="ノートの表示" hidden>
+  <button data-view="body">本文</button>
+  <button data-view="turns">話者別</button>
+  <button data-view="minutes">議事録</button>
+</div>
+<div id="meetingView" hidden></div>
+<div id="analysisStatus" hidden>
+  <span role="status"></span>
+  <button id="retrySpeakers">再試行</button>
+</div>
+<textarea id="editor" aria-label="文字起こし結果を編集" autocapitalize="off" spellcheck="false"></textarea></div>
     <button id="live" class="start">
       <svg aria-hidden="true"><use id="symbol" href="#mic"/></svg><span id="startTitle">タップで録音開始</span>
     </button>
@@ -596,7 +657,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
           <li>Safari とホーム画面のアプリでは、キーの保存場所が異なります。</li>
           <li>録音前に参加者の同意を得てください。Google の無料枠では個人情報や機密情報を扱わないでください。</li>
           <li>Live は Google に音声と辞書を送信します。録音とファイルは画面に表示したサービスに送信します。</li>
-          <li>整形時は本文と辞書を Google に送信します。新しいノートには本文だけが残ります。録音の再試行に必要な音声はこの画面を閉じると失われます。</li>
+          <li>複数人の音声は話者分離のため Google にも送信します。整形・議事録作成時は本文や発言、辞書を Google に送信します。ノートはこの端末に保存されます。話者分離用の音声は完了時に削除し、未完了の場合は24時間で期限切れになり、起動・復帰時に削除します。文字起こし自体の再試行は画面を閉じるまで可能です。</li>
         </ul>
       </details>
     </section>
@@ -1523,9 +1584,15 @@ function copied() {
 $('copyNow').onclick=async()=>{
   const note=current;
   try {
-    await navigator.clipboard.writeText(note.text);
+    await navigator.clipboard.writeText(activeText());
     if(note===current)copied();
   } catch {
+    if(noteView!=='body'){
+      const range=document.createRange();
+      range.selectNodeContents($('meetingView'));
+      const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+      $('hint').textContent='選択した内容をコピーしてください。';return;
+    }
     $('editor').focus();$('editor').select();
     setStatus('本文を選択しました。コピーしてください。');
   }
@@ -1541,9 +1608,9 @@ function download(text) {
   document.body.append(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
-$('save').onclick=()=>{sheet.close();download(current.text);};
+$('save').onclick=()=>{sheet.close();download(activeText());};
 $('share').onclick=async()=>{
-  const text=current.text;
+  const text=activeText();
   sheet.close();
   if(!navigator.share){
     openSheet('共有');
@@ -1560,13 +1627,17 @@ $('share').onclick=async()=>{
   }
 };
 $('tidyBtn').onclick=()=>{
-  if(job||tidying||!current?.text.trim())return;
+  if(job||tidying||analysis||!current?.text.trim())return;
   if(!getKey()){openSetup('本文を整えるには Gemini API キーを設定してください。');return;}
   openSheet('整え方を選択');
   for(const st of STYLES){
     const path=styleIcons[st.id];
     const item=button(inside,'sheet-item','<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg><span></span><small></small>',()=>{
-      sheet.close();formatNote(st);
+      sheet.close();
+      if(st.id==='minutes'&&current.meeting){
+        noteView='minutes';render();
+        if(!current.meeting.minutes)makeMinutes();
+      }else formatNote(st);
     });
     item.dataset.style=st.id;
     item.querySelector('span').textContent=st.label.split(' ').at(-1);
@@ -1585,7 +1656,7 @@ async function formatNote(st) {
     if(result.text!==original){
       undoText=original;
       if(current.legacy)current={id:newId(),seconds:current.seconds,date:Date.now(),title:current.title};
-      current={...current,text:result.text};
+      current={...current,text:result.text};markEdited();
       persistNote();
     }
     notice=result.kept?'内容が大きく変わる部分は原文を残しました。':modelNote;
@@ -1606,14 +1677,27 @@ function syncTextActions(){
   if(undo.parentElement!==anchor.parentElement)anchor.before(undo);
   undo.hidden=undoText===null;
   undo.disabled=tidying;
-  clear.hidden=restoring;
+  const secondary=noteView!=='body';
+  clear.hidden=restoring||secondary;
+  $('tidyBtn').hidden=secondary;
+  undo.hidden=undo.hidden||secondary;
+  $('copyNow').setAttribute('aria-label',({body:'本文',turns:'話者別の発言',minutes:'議事録'})[noteView]+'をコピー');
   clear.disabled=$('tidyBtn').disabled=$('copyNow').disabled=$('moreBtn').disabled=tidying||empty;
+  if(secondary)$('copyNow').disabled=$('moreBtn').disabled=tidying||!activeText();
+  if(analysis)$('tidyBtn').disabled=true;
   $('provider').hidden=!!current&&!job&&!empty&&undoText!==null;
 }
 function replaceBody(text,undo){
   editor.blur();
   undoText=undo;
   current={...current,text};
+  if(!text&&current.meeting){
+    cancelAnalysis();
+    clearedMeeting=current.meeting;
+    delete current.meeting;
+  }else if(clearedMeeting){
+    current.meeting=clearedMeeting;clearedMeeting=null;
+  }else markEdited();
   // A legacy note is read-only here. Don't create an empty copy just for Clear.
   if(!current.legacy)persistNote();
   clearTimeout(copiedTimer);
@@ -1628,6 +1712,353 @@ $('undoBtn').onclick=()=>{
   if(!current||undoText===null||tidying||job)return;
   replaceBody(undoText,null);
 };
+// Only multi-speaker takes need a second pass. The audio belongs to one take,
+// not a note or a service key. Never persist keys alongside audio or text.
+let noteView='body', analysis=null, analysisNotice='', clearedMeeting=null;
+const volatileAudio=new Map();
+function speakerAudio(operation) {
+  return new Promise((resolve,reject)=>{
+    const dbRequest=indexedDB.open('s2t-home-speaker-audio',1);
+    dbRequest.onupgradeneeded=()=>dbRequest.result.createObjectStore('takes').createIndex('expiry','expires');
+    dbRequest.onerror=()=>reject(dbRequest.error);
+    dbRequest.onsuccess=()=>{
+      const db=dbRequest.result;
+      try {
+        const tx=db.transaction('takes','readwrite');
+        const result=operation(tx.objectStore('takes'));
+        tx.oncomplete=()=>resolve(result?.result);
+        tx.onabort=()=>reject(tx.error);
+      } catch(e){reject(e);}
+      finally {db.close();}
+    };
+  });
+}
+function expireAudio(){
+  for(const [id,data] of volatileAudio)if(data.expires<=Date.now())volatileAudio.delete(id);
+  speakerAudio(store=>{
+    const cursor=store.index('expiry').openKeyCursor(IDBKeyRange.upperBound(Date.now()));
+    cursor.onsuccess=()=>{
+      const row=cursor.result;
+      if(row){store.delete(row.primaryKey);row.continue();}
+    };
+  }).catch(()=>{});
+}
+expireAudio();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)expireAudio();});
+// Safari may reject Blob values in IndexedDB. Bound the size of each
+// structured clone and never load a whole meeting to retry its last window.
+const takeRange=(id,lo=0,hi=Infinity)=>IDBKeyRange.bound([id,lo],[id,hi]);
+const chunkBytes=60*16000*2;
+async function cacheAudio(take,data){
+  try{
+    for(let pos=0;pos<data.audio.size;pos+=chunkBytes){
+      const buffer=await data.audio.slice(pos,pos+chunkBytes).arrayBuffer();
+      await speakerAudio(store=>store.put({buffer,expires:data.expires},[take.id,pos/chunkBytes]));
+    }
+  }catch{
+    await removeTake(take);
+    volatileAudio.set(take.id,data);
+  }
+}
+async function readWindow(take,start,end){
+  if(take.expires<=Date.now())return null;
+  const local=volatileAudio.get(take.id);
+  if(local)return new Int16Array(await local.audio.slice(start*2,end*2).arrayBuffer());
+  const first=Math.floor(start*2/chunkBytes),last=Math.floor((end*2-1)/chunkBytes);
+  const chunks=await speakerAudio(store=>store.getAll(takeRange(take.id,first,last)));
+  if(chunks.length!==last-first+1)return null;
+  const pcm=new Int16Array(end-start);
+  for(const [i,{buffer}] of chunks.entries()){
+    const offset=(first+i)*chunkBytes/2-start;
+    pcm.set(new Int16Array(buffer).subarray(Math.max(0,-offset),pcm.length-offset),Math.max(0,offset));
+  }
+  return pcm;
+}
+function removeTake(take){
+  volatileAudio.delete(take.id);
+  return speakerAudio(store=>store.delete(takeRange(take.id))).catch(()=>{});
+}
+function cancelAnalysis(){
+  analysis?.controller?.abort();
+  analysis?.lock?.release().catch(()=>{});
+  analysis=null;
+  analysisNotice='';
+}
+function discardUndoAudio(){
+  for(const take of clearedMeeting?.pending||[])removeTake(take);
+  clearedMeeting=null;
+}
+function resetView(){
+  cancelAnalysis();
+  noteView='body';discardUndoAudio();
+}
+function selectedPeople(){
+  if(current)return current.meeting?.people||clearedMeeting?.people||'1';
+  const saved=localStorage.getItem(HOME+'people');
+  return /^(auto|[1-8])$/.test(saved)?saved:'1';
+}
+$('people').onchange=()=>{
+  if(job||current)return;
+  localStorage.setItem(HOME+'people',$('people').value);
+  notice='';render();
+};
+function speakerHint(id){
+  return id==='groq'?'Groq で文字起こし、Google で話者を分けます。':'停止後に Google で話者を分けます。';
+}
+function trackBlock(part,buffer){
+  if(job.people==='1')return;
+  job.blocks.push(buffer);
+  job.samples+=buffer.byteLength/2;
+  part.endSample=job.samples;
+}
+function liveRow(part,input,text){
+  if(job.people==='1'||!text)return;
+  if(mode==='SMART')part.rows=[];
+  const from=input?.speechStartOffsetMs,to=input?.speechEndOffsetMs;
+  const start=Number.isFinite(from)?part.start+Math.round(from*RATE/1000):part.rows.at(-1)?.end??part.start;
+  const end=Number.isFinite(to)?part.start+Math.round(to*RATE/1000):part.endSample;
+  part.rows.push({text,start:Math.max(part.start,start),end:Math.min(part.endSample,end)});
+}
+// Attach the exact recognized wording to a time range. When two turns match
+// the same segment, split only if we can recover the original character spans.
+function assignSpeakers(rows,aligned,base){
+  const out=[];
+  const compact=s=>s.normalize('NFKC').replace(/[\s\p{P}]/gu,'').toLowerCase();
+  function add(row,who,review=false){
+    out.push({text:row.text,start:row.start+base,end:row.end+base,speaker:who?.speaker||null,review:review||!who?.speaker||!!who.review});
+  }
+  for(const row of rows){
+    const hits=aligned.filter(t=>t.start<row.end&&t.end>row.start);
+    const speakers=new Set(hits.map(t=>t.speaker));
+    if(hits.length>1 && speakers.size>1 && hits.every(h=>compact(h.text)) &&
+        compact(hits.map(h=>h.text).join(''))===compact(row.text)){
+      let pos=0;
+      for(const hit of hits){
+        const left=pos,target=compact(hit.text).length;
+        let n=0;
+        for(const c of row.text.slice(left)){
+          const step=compact(c).length;
+          if(n>=target&&step)break;
+          n+=step;pos+=c.length;
+        }
+        add({...hit,text:row.text.slice(left,pos)},hit);
+      }
+    }else{
+      const best=MeetingAI.bestTurnLabel(row,hits);
+      add(row,hits.find(t=>t.speaker===best),speakers.size>1||hits.some(t=>t.review));
+    }
+  }
+  return out;
+}
+async function storeTake(){
+  const m=job.meeting;
+  const data={audio:new Blob(job.blocks),expires:Date.now()+86400000};
+  job.blocks=[];
+  const rows=job.parts.flatMap(p=>{
+    if(!p.text)return [];
+    if(p.rows.length && p.rows.every(r=>r.end>r.start))return p.rows;
+    return [{text:p.text,start:p.start,end:p.endSample}];
+  });
+  const take={id:crypto.randomUUID(),expires:data.expires,through:0,base:m.samples,
+    samples:job.samples,rows,aligned:[]};
+  m.samples+=job.samples;
+  m.pending.push(take);
+  delete m.minutes;
+  current={id:job.id,date:job.previous?.date||job.startedAt,title:job.previous?.title,
+    seconds:Math.floor(m.samples/RATE),text:content(),meeting:m};
+  await cacheAudio(take,data);
+  persistNote();
+}
+function finishTake(m,take){
+  const recovered=!take.rows.length && take.aligned.length && !m.edited;
+  if(recovered){
+    const text=take.aligned.map(t=>applyDict(t.text)).join('\n');
+    current.text=[current.text,text].filter(Boolean).join('\n\n');
+  }
+  const turns=take.rows.length?assignSpeakers(take.rows,take.aligned,take.base):
+    take.aligned.map(t=>({...t,text:applyDict(t.text),start:t.start+take.base,end:t.end+take.base}));
+  for(const t of turns){
+    if(t.speaker&&!m.names[t.speaker]){
+      const i=Object.keys(m.names).length;
+      m.names[t.speaker]='話者 '+(i<26?String.fromCharCode(65+i):i+1);
+      if(take.base)t.review=true;
+    }
+    m.turns.push(t);
+  }
+  m.pending.shift();
+  delete m.minutes;
+  persistNote();
+  if(!storageWarning)removeTake(take);
+}
+async function analyseSpeakers(){
+  const m=current?.meeting;
+  if(job||tidying||analysis||!m?.pending.length)return;
+  if(!getKey()&&m.pending[0].expires>Date.now()){analysisNotice='話者分離には Google のキーが必要です。';render();return;}
+  const task=analysis={};
+  keepScreen();
+  analysisNotice='';noteView='body';render();
+  const valid=()=>task===analysis&&current?.meeting===m;
+  try{
+    while(m.pending.length){
+      const take=m.pending[0];
+      if(take.expires>Date.now()&&!getKey()){analysisNotice='Google のキーが必要です。';return;}
+      for(const {start,end} of MeetingAI.plan(take.samples,true,take.through)){
+        const pcm=await readWindow(take,start,end);
+        if(!valid())return;
+        if(!pcm){
+          analysisNotice='音声の保存期限切れ、または音声がありません。';
+          break;
+        }
+        const controller=task.controller=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),180000);
+        let incoming;
+        try {incoming=await MeetingAI.transcribe({pcm,start,key:getKey(),signal:controller.signal});}
+        finally {clearTimeout(timer);}
+        if(!valid())return;
+        take.aligned.push(...MeetingAI.align(take.aligned,incoming,take.through));
+        take.through=end;
+        // Advance only after the response has been validated. A retry uses
+        // the new key and replays just the 30 s needed for speaker matching.
+        persistNote();render();
+      }
+      finishTake(m,take);
+    }
+    if(document.activeElement!==editor && !m.edited && m.turns.length)noteView='turns';
+    if(!m.turns.length)analysisNotice||='発言を認識できませんでした。';
+  }catch(e){
+    if(!valid())return;
+    analysisNotice=e.message?.includes('429')?'Google の利用上限です。':'話者分離を中断しました。';
+  }finally{
+    task.lock?.release().catch(()=>{});
+    if(valid()){analysis=null;render();}
+  }
+}
+$('retrySpeakers').onclick=()=>{if(current.meeting.pending[0].expires<=Date.now()||ensureKey('google'))analyseSpeakers();};
+
+function speakerText(m){
+  return m.turns.map(t=>clock(Math.floor(t.start/RATE))+'　'+(m.names[t.speaker]||'話者不明')+'\n'+t.text).join('\n\n');
+}
+function activeText(){
+  const m=current?.meeting;
+  if(!m||noteView==='body')return current?.text||'';
+  return noteView==='minutes'?m.minutes||'':speakerText(m);
+}
+function changeSpeaker(m,t){
+  openSheet('この発言の話者');
+  function done(){
+    delete m.minutes;
+    persistNote();sheet.close();render();
+  }
+  const id=t.speaker;
+  if(id){
+    const input=document.createElement('input');
+    input.className='speakerName';input.value=m.names[id];input.maxLength=32;
+    input.setAttribute('aria-label','話者名');
+    inside.append(input);
+    const rename=button(inside,'sheet-item','名前を変更',()=>{
+      if(!input.value.trim())return;
+      m.names[id]=input.value.trim();done();
+    });
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)rename.click();};
+  }
+  for(const [key,name] of Object.entries(m.names)){
+    const b=button(inside,'sheet-item assignSpeaker','',()=>{t.speaker=key;t.review=false;done();});
+    b.textContent=(key===id?'✓　':'')+name;
+  }
+  button(inside,'sheet-item','＋ 話者を追加',()=>{
+    const key=crypto.randomUUID();
+    m.names[key]='話者 '+(Object.keys(m.names).length+1);
+    t.speaker=key;t.review=false;done();
+  });
+}
+async function makeMinutes(){
+  if(tidying||job||analysis||!ensureKey('google'))return;
+  const m=current.meeting;
+  tidying=true;notice=modelNote='';progressText='議事録を作成中…';render();
+  try{
+    const source=m.edited||!m.turns.length||m.pending.length?current.text:speakerText(m);
+    const result=await styleText(STYLES.find(s=>s.id==='minutes'),source);
+    m.minutes=result.text;persistNote();
+  }catch{notice='議事録を作成できませんでした。';}
+  finally{tidying=false;progressText='';render();}
+}
+function drawMeeting(m){
+  const box=$('meetingView'), scroll=box.scrollTop;
+  box.replaceChildren();
+  function line(tag,text,parent=box){
+    const e=document.createElement(tag);e.textContent=text;parent.append(e);return e;
+  }
+  if(noteView==='minutes'){
+    if(m.minutes)line('p',m.minutes).className='minutesText';
+    else if(!tidying){
+      const b=button(box,'createMinutes','議事録を作成',makeMinutes);
+      b.disabled=analysis||!current.text.trim();
+      line('small',(m.edited||!m.turns.length||m.pending.length?'本文':'話者別の発言')+'を Google に送信します。');
+    }
+  }else{
+    const count=new Set(m.turns.map(t=>t.speaker).filter(Boolean)).size;
+    if(m.edited)line('small','録音時の発言を表示しています。');
+    if(!m.turns.length)line('small',m.pending.length?'解析が終わると、ここに発言が並びます。':'発言がありません。');
+    else if(!count)line('small','話者を判別できませんでした。話者名をタップして指定できます。');
+    else if(m.people!=='auto'&&count!==Number(m.people))line('small','指定 '+m.people+'人　・　判定 '+count+'人');
+    for(const t of m.turns){
+      const article=line('article',''),head=line('div','',article);
+      const b=button(head,'','',()=>changeSpeaker(m,t));
+      b.textContent=(m.names[t.speaker]||'話者不明')+' ⌄';
+      if(t.review)b.setAttribute('aria-label',b.textContent+'（要確認）');
+      line('time',(t.review?'要確認　':'')+clock(Math.floor(t.start/RATE)),head);
+      line('p',t.text,article);
+    }
+  }
+  box.scrollTop=scroll;
+}
+function showMeeting(){
+  const people=job?.people||selectedPeople();
+  $('people').value=people;
+  $('people').disabled=!!job||!!current;
+  $('peopleLabel').textContent=people==='auto'?'自動':people+'人';
+  $('extraPerson').style.display=people==='1'?'none':'';
+  const m=!job&&current?.meeting;
+  if(!m)noteView='body';
+  $('meetingTabs').hidden=!m;
+  for(const b of $('meetingTabs').children){
+    b.setAttribute('aria-pressed',String(noteView===b.dataset.view));
+    b.disabled=tidying;
+  }
+  $('meetingView').hidden=noteView==='body';
+  $('editor').hidden=noteView!=='body';
+  if(noteView!=='body')drawMeeting(m);
+  else $('meetingView').replaceChildren();
+  const take=m?.pending?.[0];
+  $('analysisStatus').hidden=!m||(!take&&!analysisNotice);
+  $('retrySpeakers').hidden=!!analysis||!take;
+  $('retrySpeakers').disabled=tidying;
+  const status=$('analysisStatus').querySelector('span');
+  status.textContent=analysisNotice;
+  if(take){
+    const progress=clock(Math.floor(take.through/RATE))+' / '+clock(Math.ceil(take.samples/RATE));
+    const expired=take.expires<=Date.now();
+    status.textContent=expired?'音声の保存期限が切れました。':(analysis?'話者を分けています　':analysisNotice||'話者分離が未完了です。')+progress;
+    if(expired)$('retrySpeakers').textContent='保存分を表示';
+    else $('retrySpeakers').textContent='再試行';
+    if(volatileAudio.has(take.id))status.textContent+='（この画面のみ）';
+  }
+  if(analysis){
+    $('live').disabled=true;
+    $('startTitle').textContent='話者分離中…';
+  }
+}
+for(const b of $('meetingTabs').children)b.onclick=()=>{
+  noteView=b.dataset.view;
+  $('meetingView').scrollTop=0;
+  render();
+};
+function markEdited(){
+  if(current?.meeting){
+    current.meeting.edited=true;
+    delete current.meeting.minutes;
+  }
+}
 // Home owns only its mode and notes. The production draft remains independent.
 const HOME = 's2t_home_', RATE = 16000;
 let mode = setting('mode') || 'VERBATIM';
@@ -1668,8 +2099,8 @@ function content() {
 function saveNote() {
   const text=content();
   if (!text || text === job.previous?.text) return;
-  undoText=null;
-  current={id:job.id,date:job.previous?.date||job.startedAt,text,seconds:job.seconds,title:job.previous?.title};
+  undoText=null;discardUndoAudio();
+  current={...(job.meeting?{meeting:job.meeting}:{}),id:job.id,date:job.previous?.date||job.startedAt,text,seconds:job.seconds,title:job.previous?.title};
   persistNote();
 }
 function newId(){return HOME+'note_'+crypto.randomUUID();}
@@ -1686,7 +2117,7 @@ function leaveNote() {
 
 $('newNote').onclick=()=>{
   if(!leaveNote())return;
-  current=null;notice='';undoText=null;render();$('live').focus({preventScroll:true});
+  resetView();current=null;notice='';undoText=null;render();$('live').focus({preventScroll:true});
 };
 // The textarea is a sibling of the recording surface, never a child of its button.
 const editor=$('editor');
@@ -1696,6 +2127,7 @@ editor.oninput=()=>{
   if(!current || job || tidying)return;
   if(current.legacy)current={id:newId(),date:Date.now(),seconds:current.seconds,title:current.title};
   current={...current,text:editor.value};
+  markEdited();discardUndoAudio();
   persistNote();
   syncTextActions();
   $('hint').textContent=storageWarning;
@@ -1743,26 +2175,26 @@ function render() {
   if($('hint').parentElement!==body)body.append($('hint'));
   editor.readOnly=tidying;
   $('newNote').disabled=tidying;
-  syncTextActions();
   $('symbol').setAttribute('href',running?'#stop':retry?'#file':'#mic');
   const action=running?'停止':retry?'文字起こしを再試行':tidying?progressText:busy?job.progress:current?'録音再開':'録音開始';
   $('startTitle').textContent=busy||retry?action:'タップで'+action;
   $('take').setAttribute('aria-label',action);
   $('take').setAttribute('aria-disabled',String(busy||retry));
   $('live').disabled=busy;
+  showMeeting();syncTextActions();
   $('hint').dataset.error=String(!!(notice||storageWarning));
   $('hint').textContent=storageWarning||notice||(busy?'':running?
     (id==='live'?'':'この区間は停止後に文字起こしします。'):
-    current?(current.legacy?'編集・整形・追記は新しいノートに保存します。':''):timing==='instant'?'話した言葉をその場で文字にします。':'録音を止めると、全文を文字にします。');
+    current?(current.legacy?'編集・整形・追記は新しいノートに保存します。':''):selectedPeople()!=='1'?speakerHint(id):timing==='instant'?'話した言葉をその場で文字にします。':'録音を止めると、全文を文字にします。');
   $('recovery').hidden=!retry;
   paintText();
 }
 async function keepScreen() {
-  const owner=job;
+  const owner=job||analysis;
   if(!owner || owner.lock || document.hidden || !navigator.wakeLock)return;
   try {
     const lock=await navigator.wakeLock.request('screen');
-    if(job!==owner||owner.phase==='retry'||owner.lock){await lock.release();return;}
+    if((job||analysis)!==owner||owner.phase==='retry'||owner.lock){await lock.release();return;}
     owner.lock=lock;
     lock.onrelease=()=>{if(owner.lock===lock)owner.lock=null;};
   } catch {}
@@ -1771,13 +2203,13 @@ function releaseScreen() {
   job.lock?.release().catch(()=>{});job.lock=null;
 }
 document.addEventListener('visibilitychange',()=>{
-  if (!document.hidden && job && job.phase!=='retry') keepScreen();
+  if (!document.hidden && (job||analysis) && job?.phase!=='retry') keepScreen();
 });
 
 // A mode change starts a new interval in the same capture. Never re-send Live
 // audio to the batch service, or send a recording interval over the socket.
 function addPart(id) {
-  const part={id,text:'',interim:'',buffers:[],offset:0};
+  const part={id,text:'',interim:'',buffers:[],offset:0,start:job.samples,endSample:job.samples,rows:[]};
   job.provider=id;
   job.parts.push(part);
   if(id==='live')connectLive(part);
@@ -1793,6 +2225,7 @@ function connectLive(part) {
     clearTimeout(part.timeout);
     part.ws=null;
     ws.close();
+    liveRow(part,null,part.interim);
     part.text=join(part.text,part.interim);
     part.interim='';
     part.resolve?.();
@@ -1861,6 +2294,7 @@ function connectLive(part) {
     }
     if(sc?.inputTranscription?.text?.trim()) {
       const text=applyDict(tidy(sc.inputTranscription.text)).trim();
+      liveRow(part,sc.inputTranscription,text);
       part.text=mode==='SMART'?text:join(part.text,text);
       part.interim='';
       paintText();saveNote();
@@ -1876,6 +2310,7 @@ function rotateLive(part) {
 function capture(buffer) {
   if(job?.phase!=='recording')return;
   const p=job.parts.at(-1);
+  trackBlock(p,buffer);
   if(p.id!=='live'||!p.ready)p.buffers.push(buffer);
   else if(p.ws?.readyState===WebSocket.OPEN) {
     p.ws.send(audioMessage(buffer));
@@ -1899,7 +2334,11 @@ $('recordMode').onclick=()=>select('record');
 
 function prepare(id,progress) {
   notice='';
-  job={id:current&&!current.legacy?current.id:newId(),startedAt:Date.now(),previous:current,seconds:current?.seconds||0,
+  const people=selectedPeople();
+  const meeting=people==='1'?null:structuredClone(current?.meeting||{people,samples:0,pending:[],turns:[],names:{}});
+  if(meeting)delete meeting.minutes;
+  noteView='body';analysisNotice='';
+  job={people,meeting,blocks:[],samples:0,id:current&&!current.legacy?current.id:newId(),startedAt:Date.now(),previous:current,seconds:current?.seconds||0,
     provider:id,phase:'starting',progress,parts:[],reconnects:0};
   keepScreen();
   render();
@@ -1948,6 +2387,11 @@ async function processRecording() {
   job.phase='processing';job.progress='文字起こし中…';
   keepScreen();render();
   try {
+    // With only Google selected, one diarized request supplies both words
+    // and speaker times. Mixed Live/batch takes keep their separate sources.
+    if(job.meeting&&job.samples&&job.parts.every(p=>p.id==='google')){
+      await complete(true);return;
+    }
     for(const p of job.parts) {
       if(p.id==='live')continue;
       const audio=audioBlob(p), total=audio.size/2;
@@ -1962,9 +2406,12 @@ async function processRecording() {
         const ctrl=new AbortController(), signal=ctrl.signal;
         const timer=setTimeout(()=>ctrl.abort(),90000);
         try {
-          const text=p.id==='groq'?(await MeetingAI.transcribeGroq({pcm,start:p.offset,key,signal})).map(r=>r.text).join('\n'):
-            await MeetingAI.compareClip(pcm,key,signal);
-          p.text=[p.text,applyDict(text)].filter(Boolean).join('\n');
+          const start=p.start+p.offset;
+          const rows=p.id==='groq'?await MeetingAI.transcribeGroq({pcm,start,key,signal}):
+            [{text:await MeetingAI.compareClip(pcm,key,signal),start,end:start+pcm.length}];
+          const recognized=rows.filter(r=>r.text).map(r=>({...r,text:applyDict(r.text)}));
+          if(job.meeting)p.rows.push(...recognized);
+          p.text=[p.text,...recognized.map(r=>r.text)].filter(Boolean).join('\n');
           p.offset+=end;
           saveNote();paintText();
         } finally {clearTimeout(timer);}
@@ -1977,17 +2424,27 @@ async function processRecording() {
       notice='録音から文字を認識できませんでした。音声を保存できます。';
       render();return;
     }
-    complete();
+    await complete(true);
   } catch(err) {
+    if(!job)throw err;
     job.phase='retry';releaseScreen();
     const limit=err.status===429||err.message?.includes('(429)');
     notice=(limit?'利用上限に達しました。':'文字起こしに失敗しました。')+'この画面で未処理の区間から再試行できます。';
     render();
   }
 }
-function complete() {
-  if(!content()||content()===job.previous?.text)notice ||= '文字を認識できませんでした。';
-  saveNote();releaseScreen();job=null;render();
+async function complete(success=false) {
+  const separate=success&&job.meeting&&job.samples;
+  if(separate){
+    job.progress='話者分離を準備中…';render();
+    undoText=null;discardUndoAudio();
+    await storeTake();
+  }else{
+    if(!content()||content()===job.previous?.text)notice ||= '文字を認識できませんでした。';
+    saveNote();
+  }
+  releaseScreen();job=null;render();
+  if(separate)await analyseSpeakers();
 }
 const recovery=document.createElement('div');
 recovery.id='recovery';recovery.className='tools';
@@ -2021,7 +2478,7 @@ $('audioFile').onchange=()=>{
   const id=provider(timing);
   openSheet('音声を読み込む');
   info(file.name);
-  info(service[id]+' に音声を送信します。');
+  info(service[id]+(selectedPeople()!=='1'&&id==='groq'?' と Google（話者分離）':'')+' に音声を送信します。');
   const tools=document.createElement('div');tools.className='tools';inside.append(tools);
   button(tools,'',icon('file')+'文字起こしを開始',async()=>{
     sheet.close();
@@ -2040,6 +2497,7 @@ $('audioFile').onchange=()=>{
           for(const channel of channels)value+=channel[i+j];
           block[j]=Math.max(-32768,Math.min(32767,Math.round(value*32768/channels.length)));
         }
+        trackBlock(part,block.buffer);
         part.buffers.push(block.buffer);
       }
       job.seconds=Math.round(decoded.duration);
@@ -2277,7 +2735,7 @@ render();
     modal('ノート',true);
     option('＋ 新規ノート',()=>$('newNote').click(),'newNote');
     const marker=panel.firstChild;
-    const notes=readNotes().map(n=>({...n,createdAt:n.date,kind:'solo',status:'finished',
+    const notes=readNotes().map(n=>({...n,createdAt:n.date,kind:n.meeting?'meeting':'solo',status:'finished',speakerCount:n.meeting?new Set(n.meeting.turns.map(t=>t.speaker).filter(Boolean)).size:0,
       title:n.title||titleFrom(n.text),samples:n.seconds*rate}));
     try {
       const older=await MeetingStore.notes();
@@ -2310,7 +2768,7 @@ render();
       opened={id:note.id,legacy:true,text,seconds:Math.floor(note.samples/rate),title:note.title,date:note.createdAt};
     }else opened=JSON.parse(localStorage.getItem(note.id));
     if(!opened){setStatus('このノートは削除されました。');return;}
-    current=opened;undoText=null;notice='';render();$('editor').scrollTop=0;
+    resetView();current=opened;undoText=null;notice='';render();$('editor').scrollTop=0;
   }
   async function changeNote(note,title){
     const update=async()=>{
@@ -2323,7 +2781,11 @@ render();
         const stored=JSON.parse(localStorage.getItem(note.id));
         if(!stored)return;
         if(title)localStorage.setItem(note.id,JSON.stringify({...stored,title}));
-        else localStorage.removeItem(note.id);
+        else {
+          if(current?.id===note.id)resetView();
+          localStorage.removeItem(note.id);
+          for(const take of stored.meeting?.pending||[])removeTake(take);
+        }
       }
       if(current?.id===note.id){
         if(title)current.title=title;
