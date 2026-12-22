@@ -230,6 +230,142 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #setup .sizes button { background:var(--bg); flex:1; border-radius:12px; }
 #setup .sizes [aria-pressed=true] { box-shadow:inset 0 0 0 2px currentColor; font-weight:bold; }
 .sizes [aria-pressed=true]:before { content:"✓ "; }
+#panel.drawer {
+  margin: 0 auto 0 0;
+  width: min(86vw, 370px);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0 20px 20px 0;
+  padding-top: max(env(safe-area-inset-top), 16px);
+}
+.panelHead {
+  justify-content: space-between;
+}
+#panel.drawer {
+  padding-inline: 16px;
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+#panel.drawer .panelHead {
+  padding-left: 10px;
+}
+#panel.drawer h2 {
+  font-size: 1.4rem;
+  letter-spacing: -0.025em;
+}
+#panel.drawer .panelHead button {
+  color: var(--sub);
+  font-size: 1.35rem;
+}
+#panel.drawer .newNote {
+  margin: 8px 0 20px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--tintBg);
+  padding: 14px;
+  color: var(--accent);
+}
+.noteDate {
+  margin: 20px 10px 6px;
+  font-size: 0.88rem;
+  color: var(--sub);
+  font-weight: 600;
+}
+.noteRow {
+  position: relative;
+  overflow: hidden;
+  border-radius: 13px;
+  touch-action: pan-y;
+}
+.noteFace {
+  display: flex;
+  position: relative;
+  align-items: center;
+  background: var(--bg);
+  transition: transform 0.18s ease;
+}
+.noteRow.revealed .noteFace {
+  transform: translateX(-76px);
+}
+#panel .noteDelete {
+  visibility: hidden;
+  position: absolute;
+  inset: 0 0 0 auto;
+  background: #c72c36;
+  color: white;
+  width: 76px;
+}
+#panel .revealed .noteDelete {
+  visibility: visible;
+}
+#panel .noteOpen {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 12px 10px;
+  color: var(--fg);
+  font-size: 1rem;
+}
+#panel .noteOpen span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#panel .noteOpen small {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.83rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+#panel .noteOptions {
+  color: var(--sub);
+  font-size: 0.86rem;
+}
+.noteFace:has([aria-current]) {
+  background: var(--card);
+  border-radius: 13px;
+}
+#panel .noteFace button:focus-visible {
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .noteFace {
+    transition: none;
+  }
+}
+
+#panel .panelHead {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  background: var(--bg);
+  min-height: 56px;
+}
+#panel .panelHead h2 {
+  flex: 1;
+}
+#panel .panelHead button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--sub);
+}
+#panel .panelHead button:first-child {
+  margin-left: -12px;
+}
+#panel .panelClose {
+  margin-right: -10px;
+}
+#panel .panelClose svg {
+  width: 29px;
+  height: 29px;
+  padding: 5px;
+  background: var(--card);
+  border-radius: 50%;
+  stroke-width: 2.3;
+}
 #setup{--card:#f2f2f7;--bg:var(--panel);--fg:var(--ink);--rec:var(--red);--accent:var(--blue);--tintBg:var(--tint);--success:var(--teal);--shade:var(--veil);margin:auto}
 [data-theme=dark] #setup{--card:#000}
 #setup .group{display:block}
@@ -262,6 +398,38 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #setup .group button{border-radius:0}
 .modes button{transition:opacity .15s}
 #recorder .start{transition:background-color .15s}
+
+/* The footer only appears when a transcript is available. */
+#recorder:has(#postActions:not([hidden])){grid-template-rows:auto minmax(0,1fr) auto auto}
+#postActions{display:grid;grid-template-columns:1fr 1fr 56px;gap:10px;padding:0 var(--pad) 14px}
+#postActions button{border:1px solid var(--line);border-radius:16px;min-height:56px;font-weight:600;gap:8px}
+#postActions svg,.sheet-item svg{color:var(--blue);width:22px;height:22px}
+#postActions #moreBtn svg{color:var(--ink)}
+#postActions button:active,.sheet-item:active{background:var(--quiet)}
+#actions button{white-space:nowrap}
+#inside .sheet-item{min-height:56px;width:100%;gap:12px;justify-content:flex-start;font-weight:600}
+.sheet-item+.sheet-item{border-top:1px solid var(--line)}
+#inside .sheet-item small{margin-left:auto;color:var(--sub);font-weight:400;text-align:right}
+#inside .sheet-item+.info{margin:14px 0 0}
+#panel{--card:#f2f2f7;--bg:var(--panel);--accent:var(--blue);--tintBg:var(--tint);--fg:var(--ink);overflow:auto;color:var(--ink);padding:10px 20px 16px;width:min(430px,calc(100% - 32px));margin:auto;border-radius:24px;overflow-wrap:anywhere}
+[data-theme=dark] #panel{--card:#000}
+#panel.drawer{margin:0 auto 0 0;width:min(86vw,370px);border-radius:0 20px 20px 0;padding:max(env(safe-area-inset-top),16px) 16px max(18px,env(safe-area-inset-bottom));animation:none}
+#panel .panelHead{display:flex;align-items:center}
+#panel h2{font-size:1.1rem;outline:none}
+#panel.drawer h2{font-size:1.4rem}
+#panel button{display:block;min-width:44px;font-weight:600}
+#panel>button{padding:14px 6px;text-align:left;width:100%;border-top:1px solid var(--line);color:var(--blue)}
+#panel p,#panel small{color:var(--sub)}
+#panel p{margin:10px 0 18px;white-space:pre-wrap}
+#panel input{width:100%;padding:12px;background:var(--quiet);border:0;border-radius:12px}
+#panel>button.primary{text-align:center;margin-top:10px;border:0}
+#panel>button.danger{color:var(--red)}
+@media(max-width:360px){#postActions{gap:6px;grid-template-columns:1fr 1fr 46px;padding-inline:10px}#postActions button{gap:4px;font-size:15px}#inside .sheet-item{gap:7px}}
+@media(max-height:480px){#postActions{padding-bottom:5px}#postActions button{min-height:44px}}
+#editorBox{display:flex;flex-direction:column;min-height:0;min-width:0}
+#editor{flex:1;width:100%;min-height:0;resize:none;padding:16px var(--pad);border:0;outline:none;background:transparent;color:var(--ink);font:inherit;font-size:var(--size);line-height:1.85;letter-spacing:inherit;overflow-wrap:anywhere;overscroll-behavior:contain;appearance:none;-webkit-appearance:none}
+#editorBox #hint{padding:4px var(--pad) 10px;font-size:14px;line-height:1.5;max-height:30%;overflow:auto}
+@media(max-height:480px){#editor{padding-block:6px}}
 </style>
 </head>
 <body>
@@ -293,20 +461,27 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
       <button id="fileMode" hidden><svg aria-hidden="true"><use href="#folder"/></svg>音声を読み込む</button>
       <span id="elapsed" hidden>00:00</span>
       <div id="actions" hidden>
-        <button id="copyNow" aria-label="本文をコピー"><svg aria-hidden="true"><use href="#copy"/></svg></button>
-        <button id="newNote"><svg aria-hidden="true"><use href="#plus"/></svg>新規</button>
+        <button id="undoBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12"/></svg>元に戻す</button><button id="newNote"><svg aria-hidden="true"><use href="#plus"/></svg>新規</button>
       </div>
     </div>
     <div id="take" role="button" tabindex="0" aria-label="録音開始"><p id="sample"></p><p id="hint" role="status"></p></div>
+    <div id="editorBox" hidden><textarea id="editor" aria-label="文字起こし結果を編集" autocapitalize="off" spellcheck="false"></textarea></div>
     <button id="live" class="start">
       <svg aria-hidden="true"><use id="symbol" href="#mic"/></svg><span id="startTitle">タップで録音開始</span>
     </button>
-  </main>
+  <div id="postActions" hidden><button id="tidyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6"/></svg>整える</button>
+    <button id="copyNow" aria-label="本文をコピー"><svg aria-hidden="true"><use href="#copy"/></svg>コピー</button><button id="moreBtn" aria-label="その他の操作" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path stroke-width="2.8" d="M7 12h.01M12 12h.01M17 12h.01"/></svg></button></div></main>
 </div>
 <dialog id="sheet" aria-labelledby="title">
   <div class="dialog-head"><h2 id="title"></h2><button aria-label="閉じる" autofocus id="close"><svg aria-hidden="true"><use href="#closeIcon"/></svg></button></div>
   <div id="inside"></div>
 </dialog>
+<dialog id="panel" aria-labelledby="panelTitle"></dialog>
+<div id="moreItems" hidden>
+    <button class="sheet-item" id="share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14V2m-4 4 4-4 4 4M8 9H6q-2 0-2 2v9q0 2 2 2h12q2 0 2-2v-9q0-2-2-2h-2"/></svg>共有</button>
+    <button class="sheet-item" id="save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12m-5-5 5 5 5-5M5 10l-3 6v4q0 1 2 1h16q2 0 2-1v-4l-3-6M2 16h6l1 2h6l1-2h6"/></svg>保存（.txt）</button>
+</div>
+<script src="../meeting-store.js?v=54"></script>
 <dialog id="setup" aria-labelledby="setupTitle">
   <div class="setupBar">
     <button class="navLeft" id="closeSetup">音声入力</button>
@@ -390,7 +565,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
           <li>Safari とホーム画面のアプリでは、キーの保存場所が異なります。</li>
           <li>録音前に参加者の同意を得てください。Google の無料枠では個人情報や機密情報を扱わないでください。</li>
           <li>Live は Google に音声と辞書を送信します。録音とファイルは画面に表示したサービスに送信します。</li>
-          <li>ノートには本文だけが残ります。録音の再試行に必要な音声はこの画面を閉じると失われます。</li>
+          <li>整形時は本文と辞書を Google に送信します。新しいノートには本文だけが残ります。録音の再試行に必要な音声はこの画面を閉じると失われます。</li>
         </ul>
       </details>
     </section>
@@ -498,6 +673,7 @@ let liveOverride = null;
 const liveTried = new Set();
 function modelFor(slot) { return (slot === 'live' && liveOverride) ? liveOverride : (models[slot] || DEFAULT_MODELS[slot]); }
 // 代わりの文字起こしモデルを探す：まずおまかせ、だめなら Google の一覧から文字起こし用（transcribe-live）を探す
+const CLEAN_CHUNK = 3000;                       // 長い文章は約 3,000 字ずつ整える
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const params = new URLSearchParams(location.search);
 const micTest = params.get('mic') === 'raw';
@@ -1069,6 +1245,50 @@ els.importFile.onchange = async () => {
   els.setupMsg.textContent = `読み込みました（辞書 ${n} 語` + (data.apiKey ? '・API キーあり' : '') + '）。';
 };
 
+const CLEAN_PROMPT = `あなたは音声入力の文字起こしを整える編集者です。次のルールで、渡された文章を整えてください。
+- 「えーと」「あの」「まあ」などのつなぎ言葉を除く
+- 言い直しは、言い直した後の内容だけを残す（例：「火曜日、いや水曜日」→「水曜日」）
+- 句読点を整え、日本語と英数字の間の余計な空白を除く
+- 意味・内容・語調は変えない。話していない内容を足さない。要約しない。順番を変えない
+- 専門用語の表記は辞書のとおりにする
+- 改行（段落）はそのまま残す
+- 整えた文章だけを出力する（前置きや説明は書かない）`;
+
+// 段落（改行）単位でまとめて約 CLEAN_CHUNK 字ずつに分ける。長すぎる段落は「。」で分ける。
+// 戻り値は { text, sep } の配列で、整えた text の後ろに sep（改行か空）をつなげれば元の形に戻る。
+function splitForClean(text) {
+  const units = [];
+  text.split('\n').forEach((para) => {
+    if (para.length <= CLEAN_CHUNK) { units.push({ text: para, sep: '\n' }); return; }
+    const sents = para.match(/[^。！？!?]+[。！？!?]*/g) || [para];
+    let cur = '';
+    sents.forEach((x) => { if (cur && (cur + x).length > CLEAN_CHUNK) { units.push({ text: cur, sep: '' }); cur = ''; } cur += x; });
+    units.push({ text: cur, sep: '\n' });
+  });
+  const chunks = [];
+  for (const u of units) {
+    const last = chunks[chunks.length - 1];
+    if (last && last.sep === '\n' && (last.text + '\n' + u.text).length <= CLEAN_CHUNK) { last.text += '\n' + u.text; last.sep = u.sep; }
+    else chunks.push({ text: u.text, sep: u.sep });
+  }
+  return chunks;
+}
+
+// 選んだモデルが使えない（見つからない・無料枠なし）ときは、おまかせのモデルでやり直す
+let modelNote = '';
+async function callModel(slot, sys, text) {
+  // 選んだモデル → その用途のおまかせ → 速いほうのおまかせ（常に最新版）の順に試す
+  const cands = [...new Set([modelFor(slot), DEFAULT_MODELS[slot], DEFAULT_MODELS.fast])];
+  for (let i = 0; i < cands.length; i++) {
+    try {
+      const out = await callModelOnce(cands[i], sys, text);
+      if (i > 0) modelNote = `モデル（${cands[0]}）が使えないため、${cands[i]} で行いました。`;
+      return out;
+    } catch (e) {
+      if (!e.unusable || i === cands.length - 1) throw e;
+    }
+  }
+}
 async function callModelOnce(model, sys, text, key) {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
@@ -1091,6 +1311,80 @@ async function callModelOnce(model, sys, text, key) {
     .map((p) => p.text || '').join('')).trim();
 }
 
+async function cleanChunk(text) {
+  if (!text.trim()) return { text, kept: false };
+  const out = await callModel('fast', CLEAN_PROMPT, text);
+  // 長さが極端に変わったときは、内容を落とした（または足した）おそれがあるので元のまま残す
+  const ratio = out.length / Math.max(1, text.trim().length);
+  if (!out || ratio < 0.5 || ratio > 1.5) return { text, kept: true };
+  return { text: out, kept: false };
+}
+
+function tidyText(original) {
+  const chunks = splitForClean(original);
+  const results = new Array(chunks.length);
+  let done = 0, kept = 0, next = 0;
+  setStatus(`整えています… 0/${chunks.length}`);
+  const worker = async () => {
+    while (next < chunks.length) {
+      const i = next++;
+      const r = await cleanChunk(chunks[i].text);
+      results[i] = r.text; if (r.kept) kept++;
+      done++; setStatus(`整えています… ${done}/${chunks.length}`);
+    }
+  };
+  return Promise.all([worker(), worker()]).then(() => ({
+    text: chunks.map((c, i) => results[i] + c.sep).join('').replace(/\n+$/, ''),
+    kept,
+  }));
+}
+
+// ---------- 整え方を選ぶ ----------
+const COMMON_RULES = `入力は音声入力の文字起こしです。
+- 話していない事実・数字・名前・日付を足さない（話に出ていないことは書かない）
+- 人の呼び方（さん・様など）や固有名詞・専門用語の表記は変えない
+- 日本語と英数字の間の余計な空白は除く
+- 出力は本文だけ。前置き・説明・Markdown の記号（#、**）は使わない`;
+const STYLES = [
+  { id: 'tidy', label: '✨ 整える', sub: 'つなぎ言葉を除く' },
+  { id: 'topic', label: '📑 話題別', sub: '話題ごとに区切る', model: 'fast', keep: true,
+    prompt: `話題が変わるところで区切り、各まとまりの前に【話題名】という短い見出しを 1 行で付けてください。本文は「えーと」などのつなぎ言葉と言い直しを除いて句読点を整えるだけにし、要約・省略・言い換えはしないでください。まとまりの間は空行を 1 行入れてください。\n${COMMON_RULES}` },
+  { id: 'point', label: '📝 要点', sub: '箇条書きにまとめる', model: 'fast', sep: true,
+    prompt: `話題ごとに【話題名】の見出しを付け、その下に要点を「・」で始まる短い箇条書きにしてください。細かい言い回しは省いてよいですが、日時・場所・人・数字は残してください。話題の間は空行を 1 行入れてください。\n${COMMON_RULES}` },
+  { id: 'minutes', label: '🗂 議事録', sub: '決まったこと・やること', model: 'smart',
+    prompt: `次の 3 つの見出しで議事録の形にしてください。\n【話したこと】話題ごとに「・」の箇条書き\n【決まったこと】決定事項を「・」の箇条書き\n【やること】「・内容（担当：○○、期限：○○）」の形。担当や期限が話に出ていなければ、その部分は書かない\n当てはまるものがない見出しには「・なし」と書いてください。見出しの間は空行を 1 行入れてください。\n${COMMON_RULES}` },
+  { id: 'mail', label: '✉️ メール', sub: '丁寧な文にする', model: 'smart',
+    prompt: `この内容を伝える、丁寧で簡潔なメールの本文にしてください。宛名は「○○様」、最初に短いあいさつ、最後に「よろしくお願いいたします。」で結び、署名と件名は付けないでください。必要なら箇条書きを使ってかまいません。\n${COMMON_RULES}` },
+];
+const styleIcons = {
+  tidy:'M10 4q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6',
+  topic:'M3 4h18v6H3zM3 14h18v6H3z',
+  point:'M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13',
+  minutes:'M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6m-6 4h6',
+  mail:'M2 5h20v14H2zM2 6l10 8L22 6'
+};
+async function styleText(st, original) {
+  setStatus(`${st.label.slice(st.label.indexOf(' ') + 1)}を作っています…`);
+  const out = await callModel(st.model, st.prompt, original);
+  if (!out) throw new Error('うまくいきませんでした。もう一度押してください。');
+  if (st.keep) {   // 本文を残す整え方は、長さが極端に変わったら使わない
+    const ratio = out.length / Math.max(1, original.trim().length);
+    if (ratio < 0.6 || ratio > 1.7) throw new Error('内容が変わりすぎたため、元のままにしました。もう一度押すか「✨ 整える」を使ってください。');
+  }
+  return { text: out, kept: 0 };
+}
+
+function copyWhenReady(textPromise, quiet) {
+  let p;
+  if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+    try {
+      const item = new ClipboardItem({ 'text/plain': textPromise.then((t) => new Blob([t], { type: 'text/plain' })) });
+      p = navigator.clipboard.write([item]).then(() => true, () => false);
+    } catch (e) { p = null; }
+  }
+  if (!p) p = textPromise.then((t) => t && navigator.clipboard?.writeText ? navigator.clipboard.writeText(t).then(() => true, () => false) : false, () => false);
+  return p;
+}
 async function connectMicrophone(id, onBlock, onInterrupt, compare = false) {
   // AudioContext はタップの処理の中で作る（iOS の制約）
   ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1182,6 +1476,100 @@ function info(text,parent=inside){
   p.textContent=text;
   parent.append(p);
 }
+// The same formatting prompts, model fallback, and long-text processing as the original app.
+let tidying=false, progressText='', copiedTimer;
+const moreItems=$('moreItems');
+function setStatus(text,error=false) {
+  if(tidying)progressText=text;
+  else notice=text;
+  render();
+}
+function copied() {
+  clearTimeout(copiedTimer);
+  $('copyNow').textContent='コピー済み';
+  copiedTimer=setTimeout(()=>$('copyNow').innerHTML=icon('copy')+'コピー',1500);
+}
+$('copyNow').onclick=async()=>{
+  const note=current;
+  try {
+    await navigator.clipboard.writeText(note.text);
+    if(note===current)copied();
+  } catch {
+    $('editor').focus();$('editor').select();
+    setStatus('本文を選択しました。コピーしてください。');
+  }
+};
+$('moreBtn').onclick=()=>{
+  openSheet('その他の操作');
+  moreItems.hidden=false;inside.append(moreItems);
+};
+function download(text) {
+  const link=document.createElement('a');
+  link.download='文字起こし_'+stamp(true)+'.txt';
+  link.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+$('save').onclick=()=>{sheet.close();download(current.text);};
+$('share').onclick=async()=>{
+  const text=current.text;
+  sheet.close();
+  if(!navigator.share){
+    openSheet('共有');
+    info('このブラウザでは、本文をコピーするかファイルに保存して共有できます。');
+    button(inside,'sheet-item',icon('copy')+'コピー',()=>{sheet.close();$('copyNow').click();});
+    button(inside,'sheet-item',icon('file')+'保存（.txt）',()=>{sheet.close();download(text);});
+    return;
+  }
+  try {
+    const files=[new File([text],'文字起こし_'+stamp(true)+'.txt',{type:'text/plain'})];
+    await navigator.share(navigator.canShare?.({files})?{files}:{text});
+  } catch(e) {
+    if(e.name!=='AbortError')setStatus('共有できませんでした。「保存（.txt）」をお試しください。');
+  }
+};
+$('tidyBtn').onclick=()=>{
+  if(job||tidying||!current?.text.trim())return;
+  if(!getKey()){openSetup('本文を整えるには Gemini API キーを設定してください。');return;}
+  openSheet('整え方を選択');
+  for(const st of STYLES){
+    const path=styleIcons[st.id];
+    const item=button(inside,'sheet-item','<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg><span></span><small></small>',()=>{
+      sheet.close();formatNote(st);
+    });
+    item.dataset.style=st.id;
+    item.querySelector('span').textContent=st.label.split(' ').at(-1);
+    item.querySelector('small').textContent=st.sub;
+  }
+  info('本文と辞書を Google に送信します。');
+};
+async function formatNote(st) {
+  if(job||tidying||!current)return;
+  const original=current.text;
+  tidying=true;notice=modelNote='';render();
+  try {
+    const work=st.id==='tidy'?tidyText(original):styleText(st,original);
+    const clip=copyWhenReady(work.then(r=>r.text),true);
+    const result=await work;
+    if(result.text!==original){
+      undoText=original;
+      if(current.legacy)current={id:newId(),seconds:current.seconds,date:Date.now(),title:current.title};
+      current={...current,text:result.text};
+      persistNote();
+    }
+    notice=result.kept?'内容が大きく変わる部分は原文を残しました。':modelNote;
+    const note=current;
+    clip.then(ok=>{if(ok&&current===note&&!job&&result.text!==original)copied();});
+  } catch(e){notice=e.message||'整形できませんでした。原文を残しました。';}
+  finally {
+    tidying=false;progressText='';render();$('editor').scrollTop=0;
+  }
+}
+$('undoBtn').onclick=()=>{
+  if(undoText===null||tidying||job)return;
+  current={...current,text:undoText};
+  undoText=null;notice='';persistNote();render();$('editor').scrollTop=0;
+};
 // Home owns only its mode and notes. The production draft remains independent.
 const HOME = 's2t_home_', RATE = 16000;
 let mode = setting('mode') || 'VERBATIM';
@@ -1222,51 +1610,54 @@ function content() {
 function saveNote() {
   const text=content();
   if (!text || text === job.previous?.text) return;
-  current={id:job.id,date:Date.now(),text,seconds:job.seconds};
+  undoText=null;
+  current={id:job.id,date:job.previous?.date||job.startedAt,text,seconds:job.seconds,title:job.previous?.title};
+  persistNote();
+}
+function newId(){return HOME+'note_'+crypto.randomUUID();}
+function persistNote() {
   try {
     localStorage.setItem(current.id,JSON.stringify(current));
     storageWarning='';
   } catch { storageWarning='保存容量が不足しています。本文をコピーしてください。'; }
 }
-function showNotes() {
-  openSheet('ノート');
-  const notes=readNotes();
-  if(!notes.length) info('文字起こしが終わると、この端末にノートが残ります。');
-  for(const n of notes) {
-    const row=button(inside,'note','<span class="stamp">'+icon('file')+'</span><span class="row-text"><b></b><small></small></span>'+icon('chevron','next'),()=>{
-      openSheet('ノート');
-      info(new Date(n.date).toLocaleString('ja-JP')+'　'+clock(n.seconds));
-      const body=document.createElement('p');
-      body.className='transcript';
-      body.textContent=n.text;
-      const tools=document.createElement('div');
-      tools.className='tools';
-      inside.append(body,tools);
-      button(tools,'',icon('mic')+'このノートを開く',()=>{
-        if(!leaveNote())return;
-        sheet.close();current=n;notice='';render();$('take').scrollTop=0;
-      });
-      button(tools,'remove','削除',()=>{
-        if(!confirm('このノートを削除しますか？'))return;
-        localStorage.removeItem(n.id);
-        if(n.id===current?.id){current=null;notice='';render();}
-        showNotes();
-      });
-    });
-    row.querySelector('b').textContent=n.text.split('\n')[0];
-    row.querySelector('small').textContent=new Date(n.date).toLocaleString('ja-JP')+'　'+clock(n.seconds);
-  }
-}
 function leaveNote() {
   if(storageWarning && !confirm('未保存の本文を閉じますか？'))return false;
   storageWarning='';return true;
 }
-$('all').onclick=showNotes;
+
 $('newNote').onclick=()=>{
   if(!leaveNote())return;
-  current=null;notice='';render();$('live').focus({preventScroll:true});
+  current=null;notice='';undoText=null;render();$('live').focus({preventScroll:true});
 };
+// The textarea is a sibling of the recording surface, never a child of its button.
+const editor=$('editor');
+let beforeEdit;
+editor.onfocus=()=>{beforeEdit=editor.value;};
+editor.oninput=()=>{
+  if(!current || job || tidying)return;
+  if(current.legacy)current={id:newId(),date:Date.now(),seconds:current.seconds,title:current.title};
+  current={...current,text:editor.value};
+  persistNote();
+  $('hint').textContent=storageWarning;
+  $('hint').dataset.error=String(!!storageWarning);
+  notice='';
+};
+editor.onblur=()=>{
+  if(beforeEdit!==undefined && editor.value!==beforeEdit){
+    undoText=beforeEdit;
+    $('undoBtn').hidden=false;
+    $('provider').hidden=true;
+  }
+  beforeEdit=undefined;
+};
+editor.onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing)editor.blur();};
 function paintText() {
+  if(!job&&current){
+    if(editor.value!==current.text){editor.value=current.text;editor.scrollTop=0;}
+    return;
+  }
+
   const area=$('take'),follow=area.scrollHeight-area.scrollTop-area.clientHeight<48;
   const text=content();
   if($('sample').textContent!==text)$('sample').textContent=text;
@@ -1274,22 +1665,30 @@ function paintText() {
 }
 function render() {
   const phase=job?.phase, running=phase==='recording', retry=phase==='retry';
-  const busy=!!job && !running && !retry;
+  const busy=tidying || (!!job && !running && !retry);
   const id=job?.provider || provider(timing);
   $('recorder').dataset.mode=timing;
   $('instantMode').setAttribute('aria-pressed',timing==='instant');
   $('recordMode').setAttribute('aria-pressed',timing==='record');
   $('instantMode').disabled=$('recordMode').disabled=busy||retry;
-  $('all').disabled=!!job;
-  $('openSetup').disabled=!!job&&!retry;
+  $('all').disabled=!!job||tidying;
+  $('openSetup').disabled=tidying||!!job&&!retry;
   document.body.classList.toggle('running',running);
   $('state').textContent=running?'録音中':busy?'処理中':'文字起こし';
   $('provider').textContent=label[id];
   $('elapsed').hidden=!running;
   $('fileMode').hidden=timing!=='record'||!!job||!!current;
-  $('actions').hidden=!!job||!current;
+  const editingSurface=!!current&&!job;
+  $('take').hidden=editingSurface;
+  $('editorBox').hidden=$('actions').hidden=$('postActions').hidden=!editingSurface;
+  const body=editingSurface?$('editorBox'):$('take');
+  if($('hint').parentElement!==body)body.append($('hint'));
+  editor.readOnly=tidying;
+  $('undoBtn').hidden=undoText===null;
+  $('newNote').disabled=$('undoBtn').disabled=$('tidyBtn').disabled=$('moreBtn').disabled=$('copyNow').disabled=tidying;
+  $('provider').hidden=!!current&&!job&&undoText!==null;
   $('symbol').setAttribute('href',running?'#stop':retry?'#file':'#mic');
-  const action=running?'停止':retry?'文字起こしを再試行':busy?job.progress:current?'録音再開':'録音開始';
+  const action=running?'停止':retry?'文字起こしを再試行':tidying?progressText:busy?job.progress:current?'録音再開':'録音開始';
   $('startTitle').textContent=busy||retry?action:'タップで'+action;
   $('take').setAttribute('aria-label',action);
   $('take').setAttribute('aria-disabled',String(busy||retry));
@@ -1297,7 +1696,7 @@ function render() {
   $('hint').dataset.error=String(!!(notice||storageWarning));
   $('hint').textContent=storageWarning||notice||(busy?'':running?
     (id==='live'?'':'この区間は停止後に文字起こしします。'):
-    current?'':timing==='instant'?'話した言葉をその場で文字にします。':'録音を止めると、全文を文字にします。');
+    current?(current.legacy?'編集・整形・追記は新しいノートに保存します。':''):timing==='instant'?'話した言葉をその場で文字にします。':'録音を止めると、全文を文字にします。');
   $('recovery').hidden=!retry;
   paintText();
 }
@@ -1443,7 +1842,7 @@ $('recordMode').onclick=()=>select('record');
 
 function prepare(id,progress) {
   notice='';
-  job={id:current?.id||HOME+'note_'+crypto.randomUUID(),previous:current,seconds:current?.seconds||0,
+  job={id:current&&!current.legacy?current.id:newId(),startedAt:Date.now(),previous:current,seconds:current?.seconds||0,
     provider:id,phase:'starting',progress,parts:[],reconnects:0};
   keepScreen();
   render();
@@ -1595,18 +1994,310 @@ $('audioFile').onchange=()=>{
   });
 };
 render();
-$('copyNow').onclick=async()=>{
-  const copy=$('copyNow');
-  try{
-    await navigator.clipboard.writeText(current.text);
-    copy.textContent='コピー済み';
-  }catch{
-    const range=document.createRange();range.selectNodeContents($('sample'));
-    const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
-    copy.textContent='選択済み';
+// Reuse the original drawer and note rows. Old meeting content stays in IndexedDB.
+(()=>{
+  const panel=$('panel'),rate=RATE;
+    const el = (kind, text, cls) => {
+    const node = document.createElement(kind);
+    if (text != null) node.textContent = text;
+    if (cls) node.className = cls;
+    return node;
+  };
+  function run(action) {
+    return async (event) => {
+      try {
+        await action(event);
+      } catch (error) {
+        if (error.name !== 'AbortError')
+          setStatus('操作に失敗しました。空き容量や通信状態を確認してください。', true);
+      }
+    };
   }
-  setTimeout(()=>copy.innerHTML=icon('copy'),1400);
-};
+  function button(text, fn, cls) {
+    const b = el('button', text, cls);
+    b.onclick = run(fn);
+    return b;
+  }
+  const paths = {
+    close: 'M6 6l12 12M6 18 18 6',
+    back: 'M15 5l-7 7 7 7',
+    person: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0',
+    change: 'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 21a7 7 0 0 1 10-6M14 11h8l-3-3M22 17h-8l3 3',
+    edit: 'M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1 1-5ZM14 6l4 4',
+    merge: 'M5 21v-3c0-5 7-5 7-10V3m7 18v-3c0-3-3-4-5-6M7 8l5-5 5 5',
+    text: 'M4 5h16M4 10h12M4 15h16M4 20h9',
+    split: 'M3 4h18M3 8h10M3 16h10M3 20h18M17 9l3 3-3 3',
+    waveform: 'M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4',
+    waves: 'M10 9a4 4 0 0 0 0 6m4-6a4 4 0 0 1 0 6M7 6a8 8 0 0 0 0 12M17 6a8 8 0 0 1 0 12M4 3a12 12 0 0 0 0 18M20 3a12 12 0 0 1 0 18',
+    flag: 'M5 21V4c5-4 9 4 15 0v11c-6 4-10-4-15 0',
+    check: 'M4 12l5 5L20 6',
+    plus: 'M12 4v16M4 12h16',
+    hide: 'M3 3l18 18M9 5c6-2 11 3 13 7l-2 3M6 7l-4 5c3 5 8 9 15 6M10 10a3 3 0 0 0 4 4',
+    trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
+    share: 'M12 15V2m-4 4 4-4 4 4M7 10H4v11h16V10h-3',
+    save: 'M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5',
+    play: 'M6 4l13 8-13 8Z',
+    stop: 'M5 5h14v14H5z',
+    mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10a7 7 0 0 0 14 0M12 17v5',
+    more: 'M5 12h.1M12 12h.1M19 12h.1',
+  };
+  function icon(key) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    path.setAttribute('d', paths[key]);
+    if (key === 'more') path.setAttribute('stroke-width', '4');
+    svg.append(path);
+    return svg;
+  }
+  function withIcon(b, key) {
+    b.prepend(icon(key));
+    return b;
+  }
+  let origin, swipe;
+  function modal(title, drawer = false, back) {
+    if (!panel.open) origin = document.activeElement;
+    const head = el('div', null, 'panelHead');
+    const h = el('h2', title);
+    h.id = 'panelTitle';
+    if (back) {
+      const previous = withIcon(button('', back), 'back');
+      previous.setAttribute('aria-label', '戻る');
+      head.append(previous);
+    }
+    const close = withIcon(
+      button('', () => panel.close(), 'panelClose'),
+      'close',
+    );
+    close.setAttribute('aria-label', '閉じる');
+    head.append(h, close);
+    panel.className = drawer ? 'drawer' : '';
+    panel.replaceChildren(head);
+    panel.scrollTop = 0;
+    if (!panel.open) panel.showModal();
+    h.tabIndex = -1;
+    h.focus({ preventScroll: true });
+  }
+  function option(text, fn, cls) {
+    const b = button(
+      text,
+      async (e) => {
+        
+        panel.close();
+        await fn(e);
+      },
+      cls,
+    );
+    panel.append(b);
+    return b;
+  }
+  function menuItem(key, text, fn, cls = '') {
+    return withIcon(option(text, fn, 'menuItem ' + cls), key);
+  }
+  panel.addEventListener('close', () => {
+    if (panel.open) return;
+    
+    panel.replaceChildren();
+    if (origin?.isConnected && document.activeElement === document.body)
+      origin.focus({ preventScroll: true });
+  });
+  panel.onclick = (e) => {
+    const r = panel.getBoundingClientRect();
+    if (
+      e.target === panel &&
+      (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+    )
+      panel.close();
+  };
+  panel.ontouchstart = (e) => (swipe = e.touches[0].clientX);
+  panel.ontouchend = (e) => {
+    if (panel.classList.contains('drawer') && swipe - e.changedTouches[0].clientX > 70) panel.close();
+  };
+  function ask(title, value, apply, area = false) {
+    modal(title);
+    const f = el(area ? 'textarea' : 'input');
+    f.setAttribute('aria-label', title);
+    f.value = value;
+    if (area) f.rows = 4;
+    else f.maxLength = 64;
+    panel.append(
+      f,
+      button(
+        '保存',
+        async () => {
+          const v = f.value.trim();
+          if (!v || (await apply(v)) === false) {
+            f.setCustomValidity('別の名前または本文を入力してください');
+            f.reportValidity();
+            return;
+          }
+          if (f.isConnected) panel.close();
+        },
+        'primary',
+      ),
+    );
+    f.oninput = () => f.setCustomValidity('');
+    f.select();
+    f.focus();
+  }
+  function confirmAction(title, desc, action, label = '削除する') {
+    modal(title);
+    panel.append(el('p', desc));
+    option(label, action, 'danger');
+  }
+  function noteDate(timestamp) {
+    const d = new Date(timestamp),
+      today = new Date();
+    if (d.toDateString() === today.toDateString()) return '今日';
+    today.setDate(today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return '昨日';
+    return d.toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' });
+  }
+  function noteInfo(note) {
+    const parts = [
+      new Date(note.createdAt).toLocaleTimeString('ja-JP', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }),
+    ];
+    const seconds = Math.floor(note.samples / rate);
+    if (note.samples)
+      parts.push(seconds >= 60 ? Math.floor(seconds / 60) + '分' : Math.max(1, seconds) + '秒');
+    if (note.kind !== 'solo') parts.push(note.speakerCount ? note.speakerCount + '人' : '会議');
+    if (note.status !== 'finished') parts.push('未終了');
+    return parts.join('　');
+  }
+  function noteRow(note) {
+    const row = el('div', null, 'noteRow');
+    const face = el('div', null, 'noteFace');
+    const open = button(
+      '',
+      async () => {
+        if (row.classList.contains('revealed')) {
+          reveal(false);
+          return;
+        }
+        panel.close();
+        await openNote(note);
+      },
+      'noteOpen',
+    );
+    open.append(el('span', note.title), el('small', noteInfo(note)));
+    if (note.id === current?.id) open.setAttribute('aria-current', 'true');
+    const more = button('•••', () => editNote(note), 'noteOptions');
+    more.setAttribute('aria-label', note.title + ' の操作');
+    const remove = button('削除', () => deleteNote(note), 'noteDelete');
+    remove.inert = true;
+    face.append(open, more);
+    row.append(remove, face);
+    function reveal(on) {
+      for (const other of panel.querySelectorAll('.noteRow.revealed')) {
+        other.classList.remove('revealed');
+        other.firstChild.inert = true;
+      }
+      row.classList.toggle('revealed', on);
+      remove.inert = !on;
+    }
+    let point;
+    row.ontouchstart = (e) => {
+      point = e.touches[0];
+    };
+    row.ontouchend = (e) => {
+      e.stopPropagation();
+      if (!point) return;
+      const p = e.changedTouches[0],
+        dx = p.clientX - point.clientX;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(p.clientY - point.clientY) * 1.4) {
+        if (e.cancelable) e.preventDefault();
+        reveal(dx < 0);
+      }
+    };
+    return row;
+  }
+
+  const titleFrom=text=>Array.from(text.trim().split(/\r?\n/)[0]).slice(0,32).join('')||'無題';
+  async function showNotes(){
+    if(job||tidying)return;
+    modal('ノート',true);
+    option('＋ 新規ノート',()=>$('newNote').click(),'newNote');
+    const marker=panel.firstChild;
+    const notes=readNotes().map(n=>({...n,createdAt:n.date,kind:'solo',status:'finished',
+      title:n.title||titleFrom(n.text),samples:n.seconds*rate}));
+    try {
+      const older=await MeetingStore.notes();
+      notes.push(...older.map(n=>({...n,legacy:true})));
+    } catch {
+      if(panel.firstChild===marker)panel.append(el('p','以前のノートを読み込めませんでした。'));
+    }
+    if(!panel.open||panel.firstChild!==marker)return;
+    let previous;
+    for(const note of notes.sort((a,b)=>b.createdAt-a.createdAt)){
+      const day=noteDate(note.createdAt);
+      if(day!==previous)panel.append(el('h3',day,'noteDate'));
+      previous=day;
+      panel.append(noteRow(note));
+    }
+    if(!notes.length)panel.append(el('p','ノートはまだありません。'));
+    panel.scrollTop=0;
+  }
+  async function openNote(note){
+    if(!leaveNote())return;
+    let opened;
+    if(note.legacy){
+      const data=await MeetingStore.get(note.id);
+      if(!data||job||tidying)return;
+      const text=data.kind==='solo'?data.text:(data.turns||[]).filter(t=>!t.deleted).map(t=>{
+        const who=data.names?.[t.speaker]||t.speaker||'話者不明';
+        return [t.start==null?'':clock(Math.floor(t.start/rate)),who,t.review?'要確認':''].filter(Boolean).join('　')+'\n'+t.text;
+      }).join('\n\n');
+      if(!text){setStatus('このノートにはまだ本文がありません。');return;}
+      opened={id:note.id,legacy:true,text,seconds:Math.floor(note.samples/rate),title:note.title,date:note.createdAt};
+    }else opened=JSON.parse(localStorage.getItem(note.id));
+    if(!opened){setStatus('このノートは削除されました。');return;}
+    current=opened;undoText=null;notice='';render();$('editor').scrollTop=0;
+  }
+  async function changeNote(note,title){
+    const update=async()=>{
+      if(note.legacy){
+        const record=await MeetingStore.get(note.id);
+        if(!record)return;
+        if(title)await MeetingStore.save({...record,title,renamed:true});
+        else await MeetingStore.remove(note.id);
+      }else{
+        const stored=JSON.parse(localStorage.getItem(note.id));
+        if(!stored)return;
+        if(title)localStorage.setItem(note.id,JSON.stringify({...stored,title}));
+        else localStorage.removeItem(note.id);
+      }
+      if(current?.id===note.id){
+        if(title)current.title=title;
+        else{current=null;notice='';undoText=null;storageWarning='';}
+        render();
+      }
+    };
+    if(note.legacy && note.kind!=='solo'){
+      if(!navigator.locks){setStatus('この端末では旧会議の変更ができません。');return;}
+      await navigator.locks.request('s2t-'+note.id,{ifAvailable:true},async lock=>{
+        if(lock)await update();
+        else setStatus('別のタブで開いている会議です。');
+      });
+    }else await update();
+    await showNotes();
+  }
+  function editNote(note){
+    modal('ノートの操作',false,showNotes);
+    panel.append(el('p',note.title));
+    option('名前を変更',()=>ask('ノート名',note.title,title=>changeNote(note,title)));
+    option('削除',()=>deleteNote(note),'danger');
+  }
+  function deleteNote(note){
+    const detail=note.kind==='solo'?'本文':'音声・発言録・議事録';
+    confirmAction('ノートを削除しますか？',note.title+'\n'+(note.legacy?'旧版の':'')+detail+'を削除します。元に戻せません。',()=>changeNote(note,null));
+  }
+  $('all').onclick=run(showNotes);
+})();
 // A scroll, selection or long press in the transcript should not toggle recording.
 const area=$('take');
 let gesture;
@@ -1616,6 +2307,7 @@ area.onpointermove=e=>{
 };
 area.onpointercancel=()=>{if(gesture)gesture.moved=true};
 area.onclick=e=>{
+  if(area.hidden || (current && !job))return;
   const g=gesture;gesture=null;
   if(e.detail && g && (g.moved||performance.now()-g.at>500))return;
   if(!window.getSelection().isCollapsed)return;
