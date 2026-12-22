@@ -757,7 +757,33 @@ header {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
 }
+#appTitle { position:relative; }
 #appTitle h1 { justify-content:center; }
+#chooseEngine {
+  position:absolute;
+  inset:50% 0 auto;
+  transform:translateY(-50%);
+  width:100%;
+  height:100%;
+  min-height:44px;
+  border-radius:10px;
+}
+#appTitle:has(#chooseEngine:not([hidden])) #engine {
+  align-items:center;
+  gap:7px;
+  color:var(--accent);
+  font-size:14px;
+  font-weight:600;
+}
+#appTitle:has(#chooseEngine:not([hidden])) #engine::after {
+  content:'';
+  width:6px;
+  height:6px;
+  margin-bottom:3px;
+  border:solid currentColor;
+  border-width:0 1.7px 1.7px 0;
+  transform:rotate(45deg);
+}
 #engine {
   display:flex;
   justify-content:center;

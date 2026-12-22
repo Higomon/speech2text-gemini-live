@@ -34,7 +34,9 @@ window.Conference = (() => {
   let session, edits;
   const visible = () => m.turns.filter((t) => !t.deleted);
   const finished = () => m?.status === 'finished';
-  const usesGroq = () => m?.engine === 'groq';
+  // 別タブで設定が変わっても、録音開始時は画面に表示した送信先を使う。
+  let homeGroq = false;
+  const usesGroq = () => m ? m.engine === 'groq' : multi && homeGroq;
   const hasAudio = t => !m.audioDeleted && t.start != null && t.start >= (m.audioStart || 0);
   const name = (id) => m.names[id] || (usesGroq() && !m.speakerAnalysis ? '話者を指定' : finished() ? '話者不明' : '判定中');
   const voices = () => [
@@ -270,6 +272,41 @@ window.Conference = (() => {
       option((i ? i + '人' : '自動') + ((multi ? expected : 1) === i ? '　✓' : ''), () => home(i !== 1, i));
   }
   $('people').onclick = chooser;
+  function recordingSettings(groq) {
+    if (groq) {
+      const config = groqSettings();
+      if (config) return {engine:'groq', groqThrough:0, speakerAnalysis:config.speakers};
+    } else if (getKey()) return {};
+    openSetup();
+    showPage(groq ? 'groq' : 'key');
+    return null;
+  }
+  $('chooseEngine').onclick = () => {
+    if (busy || state !== 'idle' || m || !multi) return;
+    modal('文字起こしを選択');
+    const selected = usesGroq() ? 'groq' : 'gemini';
+    for (const [key, label, symbol, detail] of [
+      ['gemini', 'Gemini Live', 'waveform', 'リアルタイムで表示'],
+      ['groq', 'Groq', 'text', 'Whisper Large V3 · 約10〜12秒ごと'],
+    ]) {
+      const groq = key === 'groq';
+      const b = menuItem(symbol, '', () => {
+        try {
+          localStorage.setItem(MEETING_ENGINE, key);
+        } catch {
+          setStatus('文字起こしの選択を保存できませんでした。', true);
+          return;
+        }
+        render();
+        recordingSettings(groq);
+      }, 'pickupOption');
+      const text = el('span', label);
+      text.append(el('small', (groq ? groqSettings() : getKey()) ? detail : 'API キーを設定'));
+      b.append(text);
+      b.setAttribute('aria-pressed', String(selected === key));
+      if (selected === key) b.append(icon('check'));
+    }
+  };
   const defaultPickup = audioDebug && params.get('pickup') === 'wide' ? 'wide' : 'auto';
   let pickup = defaultPickup;
   const pickupOptions = {
@@ -563,13 +600,12 @@ window.Conference = (() => {
       render();
     }
   }
-  function create() {
+  function create(settings) {
     const createdAt = Date.now();
-    const groq = multi && groqSettings();
     return {
       id: uid(),
       // 録音ごとに送信先を固定。キーやその後の設定変更はノートへ転記しない。
-      ...(groq ? {engine:'groq', groqThrough:0, speakerAnalysis:groq.speakers} : {}),
+      ...settings,
       createdAt,
       title: '無題の会議',
       renamed: false,
@@ -590,17 +626,8 @@ window.Conference = (() => {
   }
   async function begin(append = false) {
     if (busy || state !== 'idle' || (finished() && append !== true)) return;
-    const groq = m ? usesGroq() : multi && !!groqSettings();
-    if (groq && !groqSettings()) {
-      openSetup();
-      showPage('groq');
-      return;
-    }
-    if (!groq && !getKey()) {
-      openSetup();
-      showPage('key');
-      return;
-    }
+    const settings = recordingSettings(usesGroq());
+    if (!settings) return;
     if (retryAudio.length) {
       await retryWrites();
       return;
@@ -625,7 +652,7 @@ window.Conference = (() => {
         follow = true;
       }
       if (fresh) {
-        const record = create();
+        const record = create(settings);
         if (multi && !(await acquire(record.id))) throw Error();
         if (multi) {
           try {
@@ -886,10 +913,17 @@ window.Conference = (() => {
   }
 
   function showEngine() {
-    const groq = m ? usesGroq() : multi && !!groqSettings();
+    if (!m && multi) {
+      const choice = localStorage.getItem(MEETING_ENGINE);
+      homeGroq = choice === 'groq' || (choice !== 'gemini' && !!groqSettings());
+    }
+    const groq = usesGroq();
     const awake = state === 'recording' && wakeLock && !wakeLock.released;
     const label = (groq ? 'Groq' : 'Gemini Live') + (awake ? ' · 消灯防止中' : '');
     if ($('engine').textContent !== label) $('engine').textContent = label;
+    const picker = $('chooseEngine');
+    picker.hidden = !multi || !!m || busy || state !== 'idle' || editing || tidying;
+    if (!picker.hidden) picker.setAttribute('aria-label', '文字起こしを選択、現在は' + label);
   }
   function tick() {
     showEngine();

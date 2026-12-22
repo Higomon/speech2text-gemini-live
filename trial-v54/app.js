@@ -3,7 +3,7 @@
 // Gemini キーは端末に、任意の Groq キーは既定でタブ内だけに保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '56';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '57';        // 更新するときは index.html の ?v= と一緒に上げる
 // 試用版で変更した設定を優先し、未設定の項目は旧版から引き継ぐ。
 function setting(name) {
   return localStorage.getItem('s2t_trial54_preview_' + name) ?? localStorage.getItem('s2t_trial54_' + name);
@@ -365,8 +365,7 @@ function render() {
   }
   const busy = state !== 'idle';
   const hasText = !window.Conference?.multi() && !!els.editor.value;
-  const groq = window.Conference?.multi() && groqSettings();
-  const noKey = !getKey() && !groq;
+  const noKey = window.Conference?.usesGroq() ? !groqSettings() : !getKey();
   const length = busy ? els.text.textContent.length : els.editor.value.length;
   els.editor.hidden = busy || (!hasText && !editing);
   els.text.hidden = !busy;
@@ -412,6 +411,7 @@ function setState(s) {
 // ---------- 設定 ----------
 function getKey() { return setting('gemini_api_key') || ''; }
 const GROQ_STORE = 's2t_trial54_preview_groq';
+const MEETING_ENGINE = 's2t_trial54_preview_meeting_engine';
 const validGroqKey = key => /^gsk_[A-Za-z0-9_-]{20,}$/.test(key);
 function groqSettings() {
   try {
@@ -427,7 +427,7 @@ let lastPage = 'key';
 function updateOverview() {
   const key = getKey();
   const groq = groqSettings();
-  $('keySummary').textContent = !key ? '未設定 · ここから始める' : groq ? '1人 · Transcribe Live' : '設定済み';
+  $('keySummary').textContent = !key ? '未設定 · ここから始める' : '設定済み · Gemini Live';
   $('groqSummary').textContent = groq ? '複数人 · Whisper Large V3' : '任意 · 複数人の録音用';
   $('keySummary').classList.toggle('prompt', !key);
   $('modeSummary').textContent = document.querySelector('input[name=mode]:checked')?.value === 'SMART' ? '整形あり' : 'そのまま';
@@ -839,6 +839,7 @@ $('deleteGroq').onclick = () => {
   if (!confirm('Groq キーを削除しますか？ 新しい録音は Gemini に戻ります。')) return;
   localStorage.removeItem(GROQ_STORE);
   sessionStorage.removeItem(GROQ_STORE);
+  if (localStorage.getItem(MEETING_ENGINE) === 'groq') localStorage.removeItem(MEETING_ENGINE);
   showPage('groq');
 };
 
@@ -1304,11 +1305,8 @@ els.pad.addEventListener('click', e => {
   if (state === 'recording') stop(true);
   else if (state === 'connecting') stop(false);
   else if (state === 'idle' && !tidying) {
-    if (!getKey() && !(Conference.multi() && groqSettings())) {
-      endEditor();
-      openSetup();
-      if (!Conference.multi()) showPage('key');
-    } else Conference.begin();
+    if (editing && !getKey()) endEditor();
+    Conference.begin();
   }
 });
 

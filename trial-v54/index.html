@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex,nofollow">
-<title>Speech2Text Live v56</title>
+<title>Speech2Text Live v57</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -58,7 +58,7 @@
   @media (min-width:600px) { #setup { height:min(760px,92dvh); border-radius:22px; } }
   @media (max-width:360px) { #setup h2 { font-size:15px; } .setupBar { padding-inline:8px; } }
 </style>
-<link rel="stylesheet" href="meeting.css?v=56">
+<link rel="stylesheet" href="meeting.css?v=57">
 </head>
 <body>
 <header>
@@ -66,6 +66,7 @@
   <div id="appTitle">
     <h1>Speech2Text <span>Live</span></h1>
     <div id="engine" aria-label="文字起こし"></div>
+    <button id="chooseEngine" type="button" aria-haspopup="dialog" hidden></button>
   </div>
   <span id="reviewCount" hidden></span>
   <button id="openSetup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定</button>
@@ -265,7 +266,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4q0-1.5 1.5-1.5h3Q15 2.5 15 4v2M5 6l.8 13.5Q6 21.5 8 21.5h8q2 0 2.2-2L19 6M10 10v8m4-8v8"/></svg>キーを削除
         </button>
       </div>
-      <p class="note">複数人の音声は約10〜12秒ごとに Groq の Whisper Large V3 に送ります。1人は Gemini Live を使います。</p>
+      <p class="note">複数人で Groq を選ぶと、約10〜12秒ごとに音声を Whisper Large V3 に送ります。</p>
       <div class="group">
         <label class="choice"><input type="checkbox" id="groqSpeakers"><span>Google で話者を分ける<small>録音停止後に音声を Google にも送ります。Gemini キーが必要です。</small></span></label>
         <label class="choice"><input type="checkbox" id="rememberGroq"><span>この端末にキーを保存<small>オフの場合はこのタブだけで使います。</small></span></label>
@@ -321,7 +322,7 @@
 <script src="meeting-store.js?v=56"></script>
 <script src="meeting-voice.js?v=54"></script>
 <script src="meeting-ai.js?v=56"></script>
-<script src="app.js?v=56"></script>
-<script src="meeting.js?v=56"></script>
+<script src="app.js?v=57"></script>
+<script src="meeting.js?v=57"></script>
 </body>
 </html>
