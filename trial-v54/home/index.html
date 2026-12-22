@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Speech2Text｜ホームのモック</title>
+<style>
+:root{
+  --bg:#f6f8fc;--top:#fff;--panel:#fff;--ink:#121725;--sub:#626b7a;--blue:#0664da;
+  --tint:#eaf3ff;--line:#101b3518;--quiet:#edf0f6;--muted:#8994a6;--red:#ce3040;
+  --lift:0 5px 22px #16316509,0 1px 3px #1b355708;--veil:#11244742;
+  --gutter:clamp(20px,6vw,40px);--size:17px;
+  font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","Hiragino Sans","Yu Gothic UI",sans-serif;
+  color:var(--ink);background:var(--bg);color-scheme:light;
+}
+:root[data-theme=dark]{
+  --bg:#0d1017;--top:#101622;--panel:#1b202b;--ink:#f6f8ff;--sub:#a1aec2;--blue:#73b5ff;
+  --tint:#1b3352;--line:#d5e5ff21;--quiet:#272d38;--muted:#98a4b8;--red:#ff6f78;
+  --lift:0 1px 2px #0002;--veil:#0008;color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body,h1,h2,h3,p{margin:0}
+body{background:linear-gradient(var(--top),var(--bg) 62%);min-height:100vh;min-height:100dvh}
+button,input{font:inherit;letter-spacing:inherit;color:inherit;appearance:none;-webkit-appearance:none}
+button{display:flex;align-items:center;justify-content:center;background:none;border:0;cursor:pointer;padding:0;min-height:44px;touch-action:manipulation;transition:opacity .18s,background-color .18s,transform .18s}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+button:active{opacity:.7}
+button:disabled{cursor:default;opacity:.3}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[hidden]{display:none!important}
+.frame{max-width:760px;margin:auto;padding:max(12px,env(safe-area-inset-top)) max(var(--gutter),env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(var(--gutter),env(safe-area-inset-left))}
+header,.section-title,.dialog-head{display:flex;align-items:center;justify-content:space-between}
+h1{display:flex;align-items:center;gap:9px;font-size:23px;font-weight:720;letter-spacing:-1.05px}
+h1 svg{color:var(--blue);width:29px;height:30px;stroke-width:3.1}
+.round{width:44px;border-radius:50%;background:var(--panel);box-shadow:0 0 0 1px var(--line),0 2px 6px #233a6608}
+.round svg{width:23px;height:23px;stroke-width:1.7}
+main{--width:min(100vw,760px)}
+.start{position:relative;isolation:isolate;flex-direction:column;width:100%;border-radius:28px;padding-bottom:clamp(26px,4.8vh,52px);padding-bottom:clamp(26px,4.8dvh,52px)}
+.start:active{opacity:1}
+.art{width:100%;height:clamp(188px,30vh,330px);height:clamp(188px,30dvh,330px);display:grid;place-items:center;position:relative}
+.wave{position:absolute;top:50%;left:50%;width:var(--width);height:clamp(158px,49vw,330px);transform:translate(-50%,-50%);pointer-events:none;z-index:-1;stroke:none;overflow:hidden}
+.orb{
+  --diam:clamp(112px,min(31vw,16dvh),170px);
+  position:relative;isolation:isolate;width:var(--diam);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;color:white;
+  background:radial-gradient(ellipse 90% 74% at 42% 0%,#81dbff 0%,#4fadff55 51%,transparent 100%),linear-gradient(154deg,#38acff 2%,#0876ff 52%,#114df5 88%);
+  box-shadow:inset 0 1.5px 2px #ffffffad,inset 0 -3px 5px #0842df59,0 10px 24px #1262f93b,0 0 0 6px #ffffffa1,0 0 0 7px #72beff40,0 0 0 16px #78baff1c,0 0 0 17px #6eb9ff29,0 0 55px 9px #49a8ff2b;
+  transition:transform .28s cubic-bezier(.2,.7,.24,1)
+}
+[data-theme=dark] .orb{box-shadow:inset 0 2px 2px #fff6,0 0 0 6px #101d37cc,0 0 0 7px #92caff77,0 0 0 16px #257cff24,0 0 0 17px #87c6ff40,0 0 65px #1063ffa1}
+.orb svg{width:48%;height:48%;stroke-width:1.65;filter:drop-shadow(0 2px 3px #0746b742)}
+.start:active .orb{transform:scale(.93)}
+.start strong{font-size:clamp(23px,6vw,31px);letter-spacing:-.025em;line-height:1.45}
+.start small,.row-text small{display:block;font-size:14px;color:var(--sub);font-weight:400;line-height:1.5;margin-top:4px}
+.start small{font-size:15px;margin-top:7px}
+.file{width:100%;border-radius:23px;padding:19px 18px;gap:15px;background:var(--panel);box-shadow:var(--lift);border:1px solid var(--line);text-align:left}
+.file:active{transform:scale(.985)}
+.tile{display:grid;place-items:center;flex:none;color:var(--blue);background:var(--tint);width:50px;height:50px;border-radius:15px}
+.tile svg{width:28px;height:28px;stroke-width:1.65}
+.row-text{flex:1;min-width:0;display:block;text-align:left}
+.row-text b{display:block;font-size:17px;font-weight:650;line-height:1.4;letter-spacing:-.01em}
+.next{color:var(--muted);width:17px;height:17px;stroke-width:2.25}
+.recent,.take{margin-top:clamp(22px,4.1dvh,52px)}
+.section-title{margin-bottom:4px}
+h2{font-size:20px;letter-spacing:-.02em}
+.link{font-size:14px;gap:3px;color:var(--blue);font-weight:500}
+.link svg{width:14px;height:14px;stroke-width:2.1}
+.note{width:100%;gap:15px;padding:16px 2px;text-align:left;position:relative;min-height:76px}
+.note+.note:before{content:"";position:absolute;top:0;left:58px;right:0;height:1px;background:var(--line)}
+.note .row-text b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.note .row-text small{font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums}
+.note .row-text small span+span:before{content:"";display:inline-block;background:currentColor;opacity:.6;width:3px;height:3px;border-radius:50%;vertical-align:middle;margin:0 9px}
+.stamp{display:grid;place-items:center;flex:none;width:42px;height:42px;background:var(--panel);border:1px solid var(--line);border-radius:13px;color:var(--blue)}
+.stamp svg{width:26px;height:26px}
+.running #fileMode{display:none}
+.running .orb{background:linear-gradient(160deg,#ff9791,#fb4556 62%,#eb2841);box-shadow:0 0 0 7px var(--top),0 0 0 8px #f75e6e33,0 0 0 18px #fe798b19,0 14px 36px #ff2d5347}
+.running .orb svg{width:29%;height:29%;fill:white;stroke:none}
+.running .wave{filter:hue-rotate(138deg);animation:breathe 2s ease-in-out infinite alternate}
+.running .start strong{font-variant-numeric:tabular-nums;color:var(--red)}
+@keyframes breathe{to{transform:translate(-50%,-50%) scaleY(.53)}}
+.take{cursor:pointer;font-size:var(--size);line-height:1.95;white-space:pre-line;min-height:32dvh;outline-offset:4px}
+.take h2{color:var(--sub);font-size:14px;margin-bottom:12px}
+dialog{margin:auto;padding:0;background:var(--panel);color:var(--ink);box-shadow:0 22px 100px #07153620;border:none;border-radius:30px;width:min(500px,94vw);max-height:85vh;max-height:88dvh;overscroll-behavior:contain}
+dialog::backdrop{background:var(--veil);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+body:has(dialog[open]){overflow:hidden}
+@media(pointer:coarse){.dialog-head button:focus:not(:focus-visible){outline:none}}
+dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
+@keyframes reveal{from{transform:translateY(24px);opacity:0}}
+.dialog-head{position:sticky;top:0;background:var(--panel);padding:18px 18px 12px 24px;z-index:1;gap:12px}
+.dialog-head h2{font-size:21px;overflow-wrap:anywhere}
+.dialog-head button{width:44px;flex:none;border-radius:50%;background:var(--quiet);color:var(--sub)}
+.dialog-head svg{width:20px;height:20px;stroke-width:2.4}
+#inside{padding:0 24px max(28px,env(safe-area-inset-bottom))}
+.info{font-size:14px;color:var(--sub);line-height:1.65;margin:0 0 16px}
+.option{width:100%;justify-content:flex-start;gap:14px;padding:15px 0;text-align:left;min-height:64px}
+.option+.option{border-top:1px solid var(--line)}
+.option .tile{width:44px;height:44px;border-radius:13px}
+.option .tile svg{width:23px;height:23px}
+.option small{font-size:13px}
+#inside h3{color:var(--sub);font-size:14px;font-weight:500;margin:20px 0 8px}
+.group{display:flex;border-radius:14px;padding:4px;background:var(--quiet)}
+.group button{flex:1;font-size:15px;border-radius:11px}
+.group button[aria-pressed=true]{background:var(--panel);font-weight:600;box-shadow:0 2px 6px #12305412}
+.transcript{font-size:var(--size);line-height:1.9;white-space:pre-line;padding:6px 0 24px;user-select:text}
+.tools{display:flex;gap:10px}
+.tools button{min-height:50px;background:var(--tint);border-radius:16px;color:var(--blue);font-weight:600;gap:7px;flex:1}
+.tools svg{width:20px;height:20px}
+#search{border:0;width:100%;background:var(--quiet);border-radius:13px;font-size:16px;padding:12px 14px;margin:6px 0 14px}
+@media(hover:hover){
+  .start:hover .orb{transform:scale(1.045)}
+  .file:hover{transform:translateY(-2px)}
+  .note:hover b,.option:hover b,.round:hover{color:var(--blue)}
+}
+@media(max-width:540px){
+  dialog{margin:auto auto 0;width:100%;max-width:none;border-radius:28px 28px 0 0}
+  #inside{padding-bottom:max(32px,calc(env(safe-area-inset-bottom) + 16px))}
+}
+@media(max-width:370px){
+  :root{--gutter:16px}
+  h1{font-size:21px}
+  .file{gap:10px;padding:16px 12px}
+  .tile{width:42px;height:42px}
+  .file .row-text small{font-size:12px}
+  .file .row-text b{font-size:16px}
+}
+@media(max-height:730px){
+  .art{height:clamp(165px,28dvh,208px)}
+  .start{padding-bottom:24px}
+  .recent,.take{margin-top:18px}
+  .note{padding:12px 2px;min-height:68px}
+  .file{padding-block:14px}
+}
+@media(min-width:600px){
+  .frame{padding-top:max(28px,env(safe-area-inset-top))}
+  h1{font-size:26px}
+  .file{padding:23px;gap:19px}
+  .file .row-text b{font-size:19px}
+  .file .row-text small,.start small{font-size:16px}
+  .recent h2{font-size:22px}
+  .note{min-height:86px}
+  .note .row-text b{font-size:17px}
+  .note .row-text small,.link{font-size:15px}
+}
+@media(min-width:761px){
+  .wave{-webkit-mask-image:linear-gradient(90deg,transparent,#000 13% 87%,transparent);mask-image:linear-gradient(90deg,transparent,#000 13% 87%,transparent)}
+}
+@media(min-width:720px) and (orientation:landscape){
+  .running #fileMode{display:flex;visibility:hidden}
+  .running .take{min-height:min(450px,60dvh)}
+
+  .frame{max-width:1240px;--gutter:clamp(28px,5vw,70px)}
+  main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(50px,8vw,108px);align-items:center;min-height:calc(94dvh - 95px);padding:24px 0 54px}
+  .recent,.take{margin:0}
+  .wave{width:120%;height:min(24vw,280px);mask-image:linear-gradient(90deg,transparent,#000 12% 88%,transparent)}
+  .art{height:clamp(220px,32dvh,325px)}
+  .start strong{font-size:clamp(23px,2.5vw,31px)}
+  .file{max-width:460px;margin:auto}
+  .take{max-height:70dvh;overflow:auto}
+}
+@media(min-width:720px) and (max-width:979px) and (orientation:landscape){
+  .file{padding:14px 12px;gap:10px}
+  .file .row-text b{font-size:16px}
+  .file .row-text small{font-size:13px}
+  .note{min-height:68px}
+  .art{height:160px}
+  .orb{--diam:100px}
+  .wave{height:min(190px,48dvh)}
+  main{padding:4px 0 12px}
+  .frame{padding-top:max(10px,env(safe-area-inset-top))}
+}
+@media(min-width:850px) and (orientation:portrait){
+  .frame{padding-top:5dvh}
+  .art{height:34dvh}
+  .orb{--diam:190px}
+  .note{min-height:96px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 30 30"><path d="M2 13v4M8.5 8v14M15 2v26M21.5 6v18M28 12v6"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="M9.7 3.7l.5-1.8a11 11 0 0 1 3.6 0l.5 1.8 1.9.8 1.7-.9a10.4 10.4 0 0 1 2.5 2.5l-.9 1.7.8 1.9 1.8.5a11 11 0 0 1 0 3.6l-1.8.5-.8 1.9.9 1.7a10.4 10.4 0 0 1-2.5 2.5l-1.7-.9-1.9.8-.5 1.8a11 11 0 0 1-3.6 0l-.5-1.8-1.9-.8-1.7.9a10.4 10.4 0 0 1-2.5-2.5l.9-1.7-.8-1.9-1.8-.5a11 11 0 0 1 0-3.6l1.8-.5.8-1.9-.9-1.7A10.4 10.4 0 0 1 6.1 3.6l1.7.9z"/><circle cx="12" cy="12" r="3.45"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="13" rx="3.5" fill="currentColor" stroke="none"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="5"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M6 2h8l5.5 5.5V19a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3ZM13 2.5V7a1.4 1.4 0 0 0 1.4 1.4H19M7 14v1m3-3.5v6m3-5v4m3-2.5v1"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="closeIcon" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="14" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V6a2 2 0 0 1 2-2h5l2.5 3H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></symbol>
+</svg>
+<div class="frame">
+  <header>
+    <h1><svg aria-hidden="true"><use href="#mark"/></svg>Speech2Text</h1>
+    <button id="settings" class="round" aria-label="設定"><svg aria-hidden="true"><use href="#gear"/></svg></button>
+  </header>
+  <main>
+    <section aria-label="文字起こしを始める">
+      <button id="live" class="start">
+        <span class="art" aria-hidden="true">
+          <svg class="wave" viewBox="0 0 600 260" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="ocean"><stop stop-color="#64dcff"/><stop offset=".27" stop-color="#1476ff"/><stop offset=".62" stop-color="#394bff"/><stop offset="1" stop-color="#51cdff"/></linearGradient>
+              <linearGradient id="sky"><stop stop-color="#399bff"/><stop offset=".39" stop-color="#0fd4ed"/><stop offset=".67" stop-color="#0593ff"/><stop offset="1" stop-color="#8891ff"/></linearGradient>
+            </defs>
+            <g id="strands" fill="none" stroke-width=".85"/>
+          </svg>
+          <span class="orb"><svg><use id="symbol" href="#mic"/></svg></span>
+        </span>
+        <strong id="startTitle">今すぐ文字起こし</strong>
+        <small id="startHint">近くの会話をリアルタイムで</small>
+      </button>
+      <button id="fileMode" class="file">
+        <span class="tile"><svg aria-hidden="true"><use href="#file"/></svg></span>
+        <span class="row-text"><b>録音から文字起こし</b><small>2m以上離れるときにおすすめ</small></span>
+        <svg class="next" aria-hidden="true"><use href="#chevron"/></svg>
+      </button>
+    </section>
+    <section id="recent" class="recent">
+      <div class="section-title"><h2>最近のノート</h2><button id="all" class="link">すべて見る<svg aria-hidden="true"><use href="#chevron"/></svg></button></div>
+      <div id="list"></div>
+    </section>
+    <section id="take" class="take" hidden role="button" tabindex="0" aria-label="タップで停止"><h2 id="takeHint"></h2><p id="sample"></p></section>
+  </main>
+</div>
+<dialog id="sheet" aria-labelledby="title">
+  <div class="dialog-head"><h2 id="title"></h2><button aria-label="閉じる" autofocus id="close"><svg aria-hidden="true"><use href="#closeIcon"/></svg></button></div>
+  <div id="inside"></div>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+const icon = (id,cls='') => '<svg aria-hidden="true" class="'+cls+'"><use href="#'+id+'"/></svg>';
+const sheet = $('sheet'), inside = $('inside');
+const systemDark = matchMedia('(prefers-color-scheme:dark)');
+let theme = 'system', fontSize = 17;
+function applyTheme(){
+  document.documentElement.dataset.theme = theme === 'system' ? (systemDark.matches?'dark':'light') : theme;
+}
+applyTheme();
+systemDark.addEventListener('change',applyTheme);
+
+// Two interleaved ribbons. Only their group is animated, while a demo is running.
+function ribbon(color, start, end, count, opacity){
+  for(let i=0;i<=count;i++){
+    const t=i/count;
+    const points=start.map((v,j)=> Math.round((v+(end[j]-v)*t)*10)/10);
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d','M'+points.slice(0,2).join(' ')+'C'+points.slice(2).join(' '));
+    path.setAttribute('stroke','url(#'+color+')');
+    path.setAttribute('opacity',opacity*(.46+.54*Math.cos(Math.PI*t)**2));
+    $('strands').append(path);
+  }
+}
+ribbon('sky',
+ [-10,105, 68,102, 90,251, 172,165, 239,94, 247,19, 321,90, 386,152, 401,222, 471,170, 521,133, 552,88, 610,93],
+ [-10,159, 75,178, 122,16, 188,65, 268,124, 277,180, 326,150, 397,107, 412,47, 480,112, 518,149, 554,175, 610,155],32,.50);
+ribbon('ocean',
+ [-10,151, 58,164, 85,129, 133,83, 196,21, 222,65, 296,144, 363,216, 392,242, 456,151, 506,79, 541,105, 610,146],
+ [-10,111, 66,68, 98,200, 159,173, 207,152, 222,39, 300,75, 367,106, 387,177, 453,121, 505,78, 555,119, 610,126],38,.66);
+const notes=[
+  {title:'新製品のデザイン相談',date:'今日 10:30',duration:'18分42秒',text:'試作機のボタンは、手袋をしたままでも押せる大きさにしましょう。\n\n次回は実際の作業台に置いて、表示の見やすさと、片手で操作できるかを確認します。'},
+  {title:'アイデアメモ',date:'昨日 16:05',duration:'3分12秒',text:'会話が始まったら、すぐに録音できるようにする。\n\nあとから聞き返すときは、話していた内容からノートを探せると便利。'},
+  {title:'チーム定例ミーティング',date:'12月18日',duration:'32分08秒',text:'来月の展示会に向けて、今週中にデモの流れを決めましょう。\n\n配布資料は来週の月曜日に初稿を確認します。'},
+  {title:'試作機のレビュー',date:'12月16日',duration:'24分36秒',text:'現場では、音の大きさよりも振動が気になるという意見がありました。次の試作では、脚の材質を変えてみます。'},
+  {title:'出張の振り返り',date:'12月14日',duration:'5分28秒',text:'実物を囲んで話せる時間が好評でした。次回は実演の時間を増やします。'}
+];
+const sampleText='次の打ち合わせは、木曜日の午後にしましょう。\n\n新しい試作品を持っていきます。実際に手に取って、使い心地を確かめてみてください。';
+function openSheet(title){
+  $('title').textContent=title;
+  inside.replaceChildren();
+  if(!sheet.open) sheet.showModal();
+  sheet.scrollTop=0;
+  $('close').focus({preventScroll:true});
+}
+$('close').onclick=()=>sheet.close();
+sheet.onclick=e=>{
+  if(e.target!==sheet) return;
+  const r=sheet.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) sheet.close();
+};
+function button(parent,cls,html,action){
+  const b=document.createElement('button');
+  b.className=cls;
+  b.innerHTML=html;
+  b.onclick=action;
+  parent.append(b);
+  return b;
+}
+function info(text,parent=inside){
+  const p=document.createElement('p');
+  p.className='info';
+  p.textContent=text;
+  parent.append(p);
+}
+function option(image,title,description,action){
+  button(inside,'option','<span class="tile">'+icon(image)+'</span><span class="row-text"><b>'+title+'</b><small>'+description+'</small></span>'+icon('chevron','next'),action);
+}
+function segmented(name, choices, current, change){
+  const heading=document.createElement('h3');
+  heading.textContent=name;
+  const group=document.createElement('div');
+  group.className='group';
+  group.setAttribute('role','group');
+  group.setAttribute('aria-label',name);
+  inside.append(heading,group);
+  for(const [value,label] of choices){
+    const item=button(group,'',label,()=>{
+      change(value);
+      for(const el of group.children) el.setAttribute('aria-pressed',String(el===item));
+    });
+    item.setAttribute('aria-pressed',String(value===current));
+  }
+}
+$('settings').onclick=()=>{
+  openSheet('設定');
+  segmented('外観',[['system','自動'],['light','ライト'],['dark','ダーク']],theme,v=>{theme=v;applyTheme()});
+  segmented('本文の文字サイズ',[[17,'標準'],[20,'大'],[24,'特大']],fontSize,v=>{
+    fontSize=v;document.documentElement.style.setProperty('--size',v+'px');
+  });
+  const example=document.createElement('p');
+  example.className='transcript';
+  example.style.paddingTop='20px';
+  example.textContent='話した言葉を、読みやすく。';
+  inside.append(example);
+  info('操作デモです。音声の録音や外部への送信は行いません。');
+};
+function stamp(index){
+  let lines='';
+  const waves=[[3,7,14,9,20,12,5,10,4],[4,11,6,19,13,7,16,8,3],[3,9,6,14,20,9,6,11,4]];
+  waves[index%3].forEach((h,i)=>lines+='M'+(2+3*i)+' '+(14-h/2)+'v'+h);
+  return '<span class="stamp"><svg aria-hidden="true" viewBox="0 0 28 28"><path d="'+lines+'"/></svg></span>';
+}
+function renderList(parent,items){
+  parent.replaceChildren();
+  if(!items.length) info('一致するノートがありません。',parent);
+  items.forEach(note=>button(parent,'note',stamp(notes.indexOf(note))+
+    '<span class="row-text"><b>'+note.title+'</b><small><span>'+note.date+'</span><span>'+note.duration+'</span></small></span>'+icon('chevron','next'),()=>detail(note)));
+}
+const wide=matchMedia('(min-width:720px) and (orientation:landscape)');
+function visibleCount(){
+  if(wide.matches) return window.innerHeight>=640?5:3;
+  if(window.innerWidth>=600) return window.innerHeight>=1170?5:window.innerHeight>=1020?4:3;
+  return matchMedia("(min-height:806px)").matches?3:2;
+}
+function recents(){renderList($('list'),notes.slice(0,visibleCount()))}
+recents();
+window.addEventListener('resize',recents);
+$('all').onclick=()=>{
+  openSheet('すべてのノート');
+  inside.innerHTML='<input type="search" id="search" placeholder="ノートを検索" aria-label="ノートを検索"><div id="matches"></div>';
+  const filter=()=>renderList($('matches'),notes.filter(n=>(n.title+n.text).includes($('search').value.trim())));
+  $('search').oninput=filter;
+  filter();
+};
+function detail(note){
+  openSheet(note.title);
+  info(note.date+'　'+note.duration+'　・　デモ');
+  const body=document.createElement('p');
+  body.className='transcript';
+  body.textContent=note.text;
+  const tools=document.createElement('div');
+  tools.className='tools';
+  inside.append(body,tools);
+  if(note.live) button(tools,'',icon('mic')+'録音再開',()=>start(false,note));
+  const copy=button(tools,'',icon('copy')+'コピー',async()=>{
+    try{await navigator.clipboard.writeText(note.text);copy.textContent='コピー済み'}
+    catch{
+      const r=document.createRange();r.selectNodeContents(body);
+      const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);
+      copy.textContent='本文を選択済み';
+    }
+  });
+}
+$('fileMode').onclick=()=>{
+  openSheet('録音から文字起こし');
+  info('声が遠いときは、話す人の近くで録音します。');
+  option('mic','ここで録音','録音を止めたら文字起こし',()=>start(true));
+  option('folder','録音ファイルを選ぶ','ボイスメモなど',()=>{
+    openSheet('録音ファイルを選ぶ');
+    info('デモ用の音声を選んでください。');
+    for(const n of notes.slice(-2)) option('file',n.title+'.m4a',n.duration,()=>finish({...n,title:n.title+'（録音）',date:'たった今',live:false},true));
+  });
+};
+let timer,started,deferred,current;
+const clock=seconds=>[Math.floor(seconds/60),seconds%60].map(v=>String(v).padStart(2,'0')).join(':');
+function start(after,previous){
+  sheet.close();
+  current=previous;
+  deferred=after;
+  started=Date.now();
+  document.body.classList.add('running');
+  $('symbol').setAttribute('href','#stop');
+  $('startHint').textContent='タップで停止';
+  $('recent').hidden=true;
+  $('take').hidden=false;
+  $('takeHint').textContent=after?'録音後に文字起こし ・ デモ':'リアルタイム ・ デモ';
+  const words = current?'続きは次の打ち合わせで確認しましょう。':sampleText;
+  const tick=()=>{
+    const elapsed=Date.now()-started;
+    $('startTitle').textContent='録音中　'+clock(Math.floor(elapsed/1000)+(current?.seconds||0));
+    $('sample').textContent=after?'停止すると、ここに文字を表示します。':
+      (current?current.text+'\n\n':'')+words.slice(0,7+Math.floor(elapsed/120));
+  };
+  tick();timer=setInterval(tick,120);
+  window.scrollTo(0,0);
+}
+function stop(){
+  if(!timer)return;
+  clearInterval(timer);timer=null;
+  const seconds=Math.max(1,Math.round((Date.now()-started)/1000))+(current?.seconds||0);
+  const note={title:deferred?'新しい録音':'打ち合わせのメモ',date:'たった今',duration:clock(seconds),seconds,live:!deferred,
+    text:deferred?sampleText:$('sample').textContent};
+  if(current) notes.splice(notes.indexOf(current),1);
+  $('live').focus({preventScroll:true});
+  document.body.classList.remove('running');
+  $('symbol').setAttribute('href','#mic');
+  $('startTitle').textContent='今すぐ文字起こし';
+  $('startHint').textContent='近くの会話をリアルタイムで';
+  $('recent').hidden=false;
+  $('take').hidden=true;
+  finish(note,deferred);
+}
+function finish(note,wait){
+  if(wait){
+    openSheet('文字起こし中…');
+    info('デモ用の音声を使っています。');
+    const job=setTimeout(()=>{if(sheet.open)show()},850);
+    sheet.addEventListener('close',()=>clearTimeout(job),{once:true});
+  } else show();
+  function show(){notes.unshift(note);recents();detail(note)}
+}
+$('live').onclick=()=>timer?stop():start(false);
+$('take').onclick=stop;
+$('take').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();stop()}};
+</script>
+</body>
+</html>
