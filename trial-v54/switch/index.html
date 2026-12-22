@@ -31,7 +31,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .frame{
   width:min(100%,1000px);height:100vh;height:100dvh;margin:auto;
   padding:max(6px,env(safe-area-inset-top)) max(var(--edge),env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(var(--edge),env(safe-area-inset-left));
-  display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px
+  display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:10px
 }
 header,.dialog-head,.status{display:flex;align-items:center;justify-content:space-between}
 header{min-height:48px}
@@ -41,7 +41,7 @@ h1{font-size:20px;font-weight:700;letter-spacing:-.8px}
 main{
   --action:var(--blue);--pad:clamp(16px,4.4vw,30px);
   background:var(--panel);border:1px solid var(--line);border-radius:21px;
-  display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;min-width:0;overflow:hidden
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;overflow:hidden
 }
 main[data-mode=record]{--action:var(--teal)}
 .status{margin:0 var(--pad);border-bottom:1px solid var(--line);height:54px;gap:6px}
@@ -62,17 +62,18 @@ main[data-mode=record]{--action:var(--teal)}
 #hint{color:var(--sub);font-size:15px;font-weight:400}
 #sample:not(:empty)+#hint{margin-top:14px}
 .modes{
-  display:grid;grid-template-columns:1fr 1fr;width:min(100% - 2 * var(--pad),400px);margin:8px auto 0;
-  background:var(--quiet);padding:3px;border-radius:14px
+  display:grid;grid-template-columns:1fr 1fr;width:min(100%,400px);margin:0 auto;
+  background:var(--line);padding:3px;border-radius:14px
 }
-.modes button{border-radius:11px;color:var(--sub);font-size:16px;font-weight:600;gap:6px;position:relative}
+.modes button{border-radius:11px;color:var(--ink);font-size:16px;font-weight:600;gap:6px;position:relative}
 .modes button[aria-pressed=true]{background:#0862da;color:white}
-main[data-mode=record] .modes button[aria-pressed=true]{background:#007769}
+.modes #recordMode[aria-pressed=true]{background:#007769}
 .modes button[aria-pressed=true]::before{
   content:"";width:5px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;
   transform:translateY(-1px) rotate(45deg);margin-right:2px
 }
-.start{width:100%;min-height:clamp(68px,10dvh,94px);gap:9px;font-size:18px;font-weight:600;color:var(--action);outline-offset:-4px}
+.start{position:relative;width:100%;min-height:clamp(68px,10dvh,94px);gap:9px;font-size:18px;font-weight:600;color:var(--action);outline-offset:-4px}
+.start::before{content:"";position:absolute;top:0;inset-inline:var(--pad);height:1px;background:var(--line)}
 .start svg{width:25px;height:25px}
 .running .start{color:var(--red)}
 .running .start svg{width:17px;height:17px;fill:currentColor;stroke:none}
@@ -126,7 +127,6 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
   header,.nav{min-height:44px;height:44px}
   .status{height:44px}
   #take{padding-block:6px}
-  .modes{margin-top:2px}
   .start{min-height:50px}
 }
 @media(min-width:720px) and (min-height:600px){
@@ -158,10 +158,14 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
     <h1>Speech2Text</h1>
     <button id="settings" class="nav" aria-label="設定"><svg aria-hidden="true"><use href="#gear"/></svg></button>
   </header>
+  <div class="modes" id="modes" role="group" aria-label="文字起こしのタイミング">
+    <button id="instantMode" aria-pressed="true" aria-label="Live、その場で文字起こし"><span lang="en">Live</span></button>
+    <button id="recordMode" aria-pressed="false" aria-label="録音、停止後に文字起こし">録音</button>
+  </div>
   <main id="recorder">
     <div class="status">
       <h2><span id="state">文字起こし</span><span id="demo" hidden>デモ</span></h2>
-      <button id="fileMode"><svg aria-hidden="true"><use href="#folder"/></svg>音声を読み込む</button>
+      <button id="fileMode" hidden><svg aria-hidden="true"><use href="#folder"/></svg>音声を読み込む</button>
       <span id="elapsed" hidden>00:00</span>
       <div id="actions" hidden>
         <button id="copyNow" aria-label="本文をコピー"><svg aria-hidden="true"><use href="#copy"/></svg></button>
@@ -169,10 +173,6 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
       </div>
     </div>
     <div id="take" role="button" tabindex="0" aria-label="録音開始"><p id="sample"></p><p id="hint"></p></div>
-    <div class="modes" id="modes" role="group" aria-label="文字起こしのタイミング">
-      <button id="instantMode" aria-pressed="true" aria-label="Live、その場で文字起こし"><span lang="en">Live</span></button>
-      <button id="recordMode" aria-pressed="false" aria-label="録音、停止後に文字起こし">録音</button>
-    </div>
     <button id="live" class="start">
       <svg aria-hidden="true"><use id="symbol" href="#mic"/></svg><span id="startTitle">タップで録音開始</span>
     </button>
@@ -301,6 +301,7 @@ function detail(note){
 }
 const recordings = notes.slice(-2);
 $('fileMode').onclick=()=>{
+  if(mode!=='record'||take||current)return;
   openSheet('録音ファイルを読み込む');
   info('デモ用の音声を選んでください。');
   for(const n of recordings) option('file',n.title+'.m4a',n.duration,()=>{
@@ -322,7 +323,7 @@ function displayMode(){
   document.body.classList.toggle('running',running);
   $('state').textContent=running?'録音中':current?'文字起こし　'+current.duration:'文字起こし';
   $('demo').hidden=$('elapsed').hidden=!running;
-  $('fileMode').hidden=running||!!current;
+  $('fileMode').hidden=live||running||!!current;
   $('actions').hidden=running||!current;
   $('symbol').setAttribute('href',running?'#stop':'#mic');
   const action=running?'停止':current?'録音再開':'録音開始';
