@@ -398,6 +398,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #fileMode{color:var(--teal)}
 #setup .group button{border-radius:0}
 .modes button{transition:opacity .15s}
+.modes button:disabled[aria-pressed=true]{opacity:1}
 #recorder .start{transition:background-color .15s}
 
 /* The footer only appears when a transcript is available. */
@@ -2199,7 +2200,7 @@ function render() {
   $('recorder').dataset.mode=timing;
   $('instantMode').setAttribute('aria-pressed',timing==='instant');
   $('recordMode').setAttribute('aria-pressed',timing==='record');
-  $('instantMode').disabled=$('recordMode').disabled=busy||retry;
+  $('instantMode').disabled=$('recordMode').disabled=!!job||tidying;
   $('all').disabled=!!job||tidying;
   $('openSetup').disabled=tidying||!!job&&!retry;
   document.body.classList.toggle('running',running);
@@ -2261,8 +2262,7 @@ document.addEventListener('visibilitychange',()=>{
   if (!document.hidden && (job||analysis) && job?.phase!=='retry') keepScreen();
 });
 
-// A mode change starts a new interval in the same capture. Never re-send Live
-// audio to the batch service, or send a recording interval over the socket.
+// Live may open another interval on reconnect, always in the original mode.
 function addPart(id) {
   const part={id,text:'',interim:'',buffers:[],offset:0,start:job.samples,endSample:job.samples,rows:[]};
   job.provider=id;
@@ -2373,14 +2373,7 @@ function capture(buffer) {
   }
 }
 function select(next) {
-  if(next===timing || (job&&job.phase!=='recording'))return;
-  if(job) {
-    const id=provider(next);
-    const [missing]=missingKeys(id);
-    if(missing){notice='切り替えには '+keyName(missing)+' API キーが必要です。';render();return;}
-    job.parts.at(-1).end?.();
-    addPart(id);
-  }
+  if(job||tidying||next===timing)return;
   notice='';timing=next;
   try{localStorage.setItem(HOME+'timing',timing);}catch{}
   render();
@@ -2446,8 +2439,7 @@ async function processRecording() {
   job.phase='processing';job.progress='文字起こし中…';
   keepScreen();render();
   try {
-    // With only Google selected, one diarized request supplies both words
-    // and speaker times. Mixed Live/batch takes keep their separate sources.
+    // Google batch transcription can return both words and speaker times.
     if(job.meeting&&job.samples&&job.parts.every(p=>p.id==='google')){
       await complete(true);return;
     }
