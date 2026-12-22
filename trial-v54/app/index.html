@@ -406,7 +406,8 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #postActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 56px;gap:10px;padding:0 var(--pad) 14px}
 #postActions button{border:1px solid var(--line);border-radius:16px;min-height:56px;font-weight:600;gap:8px;white-space:nowrap}
 #postActions svg,.sheet-item svg{color:var(--blue);width:22px;height:22px}
-#postActions #undoBtn{background:var(--tint);color:var(--blue);border-color:transparent}
+#postActions #undoBtn{color:var(--sub);font-weight:500}
+#postActions #undoBtn svg{color:currentColor;width:19px;height:19px}
 #postActions #moreBtn svg{color:var(--ink)}
 #postActions button:active,.sheet-item:active{background:var(--quiet)}
 #actions button{white-space:nowrap}
@@ -1591,6 +1592,7 @@ function info(text,parent=inside){
 }
 // The same formatting prompts, model fallback, and long-text processing as the original app.
 let tidying=false, progressText='', copiedTimer;
+let quickUndoTimer=null;
 const moreItems=$('moreItems');
 function setStatus(text,error=false) {
   if(tidying)progressText=text;
@@ -1620,6 +1622,10 @@ $('copyNow').onclick=async()=>{
 };
 $('moreBtn').onclick=()=>{
   openSheet('その他の操作');
+  if(noteView==='body'&&!current.text&&undoText!==null){
+    button(inside,'sheet-item',$('undoBtn').innerHTML,()=>{sheet.close();undoBody();});
+    return;
+  }
   moreItems.hidden=false;inside.append(moreItems);
 };
 function download(text) {
@@ -1691,19 +1697,23 @@ async function formatNote(st) {
 function syncTextActions(){
   const empty=!current?.text;
   const undo=$('undoBtn'), clear=$('clear');
-  const restoring=empty && undoText!==null;
-  // After clearing, put Undo directly under the thumb. Keep the existing
-  // header shortcut for edits and formatting when there is text to clear.
+  const canRestore=empty&&undoText!==null;
+  if(!canRestore&&quickUndoTimer!==null){
+    clearTimeout(quickUndoTimer);
+    quickUndoTimer=null;
+  }
+  // Only the shortcut expires. The same undo remains available in More.
+  const restoring=canRestore&&quickUndoTimer!==null;
   const anchor=restoring?clear:$('newNote');
   if(undo.parentElement!==anchor.parentElement)anchor.before(undo);
-  undo.hidden=undoText===null;
   undo.disabled=tidying;
   const secondary=noteView!=='body';
   clear.hidden=restoring||secondary;
   $('tidyBtn').hidden=secondary;
-  undo.hidden=undo.hidden||secondary;
+  undo.hidden=secondary||undoText===null||(empty&&!restoring);
   $('copyNow').setAttribute('aria-label',({body:'本文',turns:'話者別の発言',minutes:'議事録'})[noteView]+'をコピー');
-  clear.disabled=$('tidyBtn').disabled=$('copyNow').disabled=$('moreBtn').disabled=tidying||empty;
+  clear.disabled=$('tidyBtn').disabled=$('copyNow').disabled=tidying||empty;
+  $('moreBtn').disabled=tidying||(empty&&!canRestore);
   if(secondary)$('copyNow').disabled=$('moreBtn').disabled=tidying||!activeText();
   if(analysis)$('tidyBtn').disabled=true;
   $('provider').hidden=!!current&&!job&&!empty&&undoText!==null;
@@ -1711,6 +1721,13 @@ function syncTextActions(){
 function replaceBody(text,undo){
   editor.blur();
   undoText=undo;
+  if(!text&&undo!==null){
+    clearTimeout(quickUndoTimer);
+    quickUndoTimer=setTimeout(()=>{
+      quickUndoTimer=null;
+      syncTextActions();
+    },4000);
+  }
   current={...current,text};
   if(!text&&current.meeting){
     cancelAnalysis();
@@ -1729,10 +1746,11 @@ $('clear').onclick=()=>{
   if(!current?.text||tidying||job)return;
   replaceBody('',current.text);
 };
-$('undoBtn').onclick=()=>{
+function undoBody(){
   if(!current||undoText===null||tidying||job)return;
   replaceBody(undoText,null);
-};
+}
+$('undoBtn').onclick=undoBody;
 // Only multi-speaker takes need a second pass. The audio belongs to one take,
 // not a note or a service key. Never persist keys alongside audio or text.
 let noteView='body', analysis=null, analysisNotice='', clearedMeeting=null;
