@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex,nofollow">
-<title>Speech2Text Live v54</title>
+<title>Speech2Text Live v55</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=18">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=54">
+<link rel="stylesheet" href="style.css?v=55">
 <style>
   /* 設定画面 */
   #setup { width:100%; max-width:580px; height:100%; max-height:100%; border:0; padding:0;
@@ -203,18 +203,23 @@
       <div class="keyCard">
         <label class="keyRow">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 12.6a5.5 5.5 0 1 1 4 0v1.8l-1.7 1.7 1.7 1.7-1.7 1.7 1.1 1.1-1.7 1.7L10 21z"/><circle cx="12" cy="5.7" r="1.1" fill="currentColor" stroke="none"/></svg>
-          <input id="keyInput" aria-label="Gemini API キー" aria-describedby="setupErr keyInputState" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="API キーを貼り付け">
+          <input id="keyInput" aria-label="Gemini API キー" aria-describedby="setupErr keyInputState" type="password" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="API キーを貼り付け">
           <span class="keySaved" id="keyInputState" role="status" hidden>
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.5" fill="currentColor" stroke="none"/><path d="M4.6 8.1 7 10.6 11.6 5.3" stroke="var(--bg)"/></svg>保存済み
           </span>
         </label>
+      </div>
+      <div class="keyCard keyActions">
         <button type="button" class="keyRow keyTest" id="testGemini" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
           <span>通信テスト</span><span class="keyResult" role="status"></span>
         </button>
-        <a class="keyRow" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="3"/><path d="M8.6 15.4 15.4 8.6m-6 0h6v6"/></svg>API キーを取得
-        </a>
+        <details class="keyHelp">
+          <summary class="keyRow">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="3"/><path d="M8.6 15.4 15.4 8.6m-6 0h6v6"/></svg>API キーを取得
+          </summary>
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio を開く ↗</a>
+        </details>
         <button type="button" class="keyRow" id="deleteKey" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4q0-1.5 1.5-1.5h3Q15 2.5 15 4v2M5 6l.8 13.5Q6 21.5 8 21.5h8q2 0 2.2-2L19 6M10 10v8m4-8v8"/></svg>キーを削除
         </button>
@@ -236,18 +241,23 @@
       <div class="keyCard">
         <label class="keyRow">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 12.6a5.5 5.5 0 1 1 4 0v1.8l-1.7 1.7 1.7 1.7-1.7 1.7 1.1 1.1-1.7 1.7L10 21z"/><circle cx="12" cy="5.7" r="1.1" fill="currentColor" stroke="none"/></svg>
-          <input id="groqInput" aria-label="Groq API キー" aria-describedby="setupErr groqInputState" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="API キーを貼り付け">
+          <input id="groqInput" aria-label="Groq API キー" aria-describedby="setupErr groqInputState" type="password" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="API キーを貼り付け">
           <span class="keySaved" id="groqInputState" role="status" hidden>
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.5" fill="currentColor" stroke="none"/><path d="M4.6 8.1 7 10.6 11.6 5.3" stroke="var(--bg)"/></svg>保存済み
           </span>
         </label>
+      </div>
+      <div class="keyCard keyActions">
         <button type="button" class="keyRow keyTest" id="testGroq" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
           <span>通信テスト</span><span class="keyResult" role="status"></span>
         </button>
-        <a class="keyRow" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="3"/><path d="M8.6 15.4 15.4 8.6m-6 0h6v6"/></svg>API キーを取得
-        </a>
+        <details class="keyHelp">
+          <summary class="keyRow">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="3"/><path d="M8.6 15.4 15.4 8.6m-6 0h6v6"/></svg>API キーを取得
+          </summary>
+          <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Groq Console を開く ↗</a>
+        </details>
         <button type="button" class="keyRow" id="deleteGroq" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4q0-1.5 1.5-1.5h3Q15 2.5 15 4v2M5 6l.8 13.5Q6 21.5 8 21.5h8q2 0 2.2-2L19 6M10 10v8m4-8v8"/></svg>キーを削除
         </button>
@@ -308,7 +318,7 @@
 <script src="meeting-store.js?v=31"></script>
 <script src="meeting-voice.js?v=54"></script>
 <script src="meeting-ai.js?v=54"></script>
-<script src="app.js?v=54"></script>
+<script src="app.js?v=55"></script>
 <script src="meeting.js?v=54"></script>
 </body>
 </html>

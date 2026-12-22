@@ -3,7 +3,7 @@
 // Gemini キーは端末に、任意の Groq キーは既定でタブ内だけに保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '54';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '55';        // 更新するときは index.html の ?v= と一緒に上げる
 // 試用版で変更した設定を優先し、未設定の項目は旧版から引き継ぐ。
 function setting(name) {
   return localStorage.getItem('s2t_trial54_preview_' + name) ?? localStorage.getItem('s2t_trial54_' + name);
@@ -509,6 +509,7 @@ function showPage(page) {
   const entry = document.querySelector('[data-page="' + page + '"]');
   els.setupErr.textContent = els.setupMsg.textContent = '';
   maskGemini();
+  els.setup.querySelectorAll('.keyHelp[open]').forEach(help => { help.open = false; });
   els.exportKey.checked = false;
   $('groqInput').value = '';
   if (page === 'groq') {
@@ -518,7 +519,7 @@ function showPage(page) {
     $('rememberGroq').checked = !!saved && !sessionStorage.getItem(GROQ_STORE);
   }
   if (page === 'key') {
-    $('key').querySelector('details').open = false;
+    els.showKey.closest('details').open = false;
     keyState(els.keyInput, getKey());
   }
   $('closeSetup').hidden = !home;
@@ -738,7 +739,7 @@ els.showKey.onchange = () => {
   } else maskGemini();
   keyState(els.keyInput, getKey());
 };
-$('key').querySelector('details').ontoggle = event => {
+els.showKey.closest('details').ontoggle = event => {
   if (!event.target.open && els.showKey.checked) maskGemini();
 };
 function saveMode() {
@@ -777,6 +778,8 @@ function saveGroq(key) {
 
 // 貼り付けはすぐ保存。手入力は途中の値を保存せず、確定時にだけ検査する。
 function bindKeyInput(field, read, valid, save, prefix) {
+  const help = field.closest('section').querySelector('.keyHelp');
+  field.onfocus = () => { help.open = false; };
   function commit() {
     const key = field.value.trim();
     els.setupErr.textContent = '';

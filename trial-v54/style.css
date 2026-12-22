@@ -73,14 +73,28 @@ body[data-state=recording] :is(#phase,#micBtn) { color:var(--rec); }
   width:100%; min-height:48px; text-align:left; text-decoration:none;
   color:var(--fg); font-size:17px; cursor:pointer;
 }
-#setup .keyCard label.keyRow { min-height:51px; cursor:text; }
+/* タッチ補正で下の操作が選ばれないよう、入力欄と操作を離す。 */
+.keyActions { margin-top:14px; }
+#setup .keyCard label.keyRow { min-height:56px; cursor:text; }
+#setup .keyHelp { margin:0; }
+#setup .keyHelp summary { list-style:none; }
+.keyHelp summary::-webkit-details-marker { display:none; }
+.keyHelp summary::after {
+  content:""; margin-left:auto; margin-right:4px; width:7px; height:7px;
+  border:solid var(--sub); border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.keyHelp[open] summary::after { transform:rotate(225deg); }
+#setup .keyHelp a {
+  display:flex; align-items:center; min-height:48px; margin:0 15px 0 49px;
+  border-top:1px solid var(--line); font-size:16px; text-decoration:none;
+}
 #setup .keyCard button.keyRow { color:var(--rec); }
 #setup .keyCard button.keyTest { color:var(--accent); }
 .keyTest > span:first-of-type { flex:none; }
 .keyResult { margin-left:auto; text-align:right; font-size:14px; color:var(--sub); }
 .keyResult.ok { color:var(--success); }
 .keyResult.ng { color:var(--rec); }
-.keyRow + .keyRow::before {
+.keyHelp + button::before, .keyTest:not([hidden]) + .keyHelp summary::before {
   content:""; position:absolute; inset:0 0 auto 49px; height:1px; background:var(--line);
 }
 .keyRow > svg, .keySaved svg {
@@ -88,7 +102,7 @@ body[data-state=recording] :is(#phase,#micBtn) { color:var(--rec); }
   stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
 }
 #setup .keyRow input {
-  appearance:none; min-width:0; flex:1; border:0; background:transparent; padding:0; height:48px;
+  appearance:none; min-width:0; flex:1; border:0; background:transparent; padding:0; height:56px;
   color:inherit; font:inherit; outline:none;
 }
 .keyRow input::placeholder { color:var(--sub); opacity:.7; }
