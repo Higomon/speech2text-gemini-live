@@ -3,7 +3,7 @@
 // Gemini キーは端末に、任意の Groq キーは既定でタブ内だけに保存する。
 // 1 回の接続は 10 分までなので、約 9 分ごとに裏で新しい接続に切り替えて、長時間の録音を続ける。
 
-const VERSION = '58';        // 更新するときは index.html の ?v= と一緒に上げる
+const VERSION = '59';        // 更新するときは index.html の ?v= と一緒に上げる
 // 試用版で変更した設定を優先し、未設定の項目は旧版から引き継ぐ。
 function setting(name) {
   return localStorage.getItem('s2t_trial54_preview_' + name) ?? localStorage.getItem('s2t_trial54_' + name);
@@ -43,6 +43,7 @@ async function pickLiveAlternative() {
 const CLEAN_CHUNK = 3000;                       // 長い文章は約 3,000 字ずつ整える
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const params = new URLSearchParams(location.search);
+const pairedTest = params.get('compare') === 'groq';
 // Androidでは補正を重ねると声が小さくなる端末がある。音量表示は診断時のみ。
 const micTest = params.get('mic') === 'raw';
 // OpenWhispr の iOS 版が卓上録音で残す端末補正を Web でも試す。
@@ -57,7 +58,7 @@ const audioDebug = deviceMic || micTest || params.get('debug') === '1';
 // 短い診断録音専用。通常はサーバーが会話の区切りを決める。
 const manualVad = params.get('debug') === '1' && params.get('vad') === 'manual';
 const debugReplay = params.get('debug') === '1' && params.get('listen') === '1';
-const compareModels = debugReplay && params.get('batch') === '1';
+const compareModels = !pairedTest && debugReplay && params.get('batch') === '1';
 const compareNoise = debugReplay && roomMic && params.get('noise') === '1';
 const lowCutHz = compareNoise && ['80','120','200'].includes(params.get('lowcut'))
   ? Number(params.get('lowcut')) : 0;
@@ -156,7 +157,7 @@ function autosave() {
 function saveNow() {
   clearTimeout(saveTimer);
   saveTimer = null;
-  if (window.Conference?.multi()) return;
+  if (pairedTest || window.Conference?.multi()) return;
   const text = finalText();
   if (window.Conference) return Conference.saveDraft(text);
   try { localStorage.setItem(TEXT_STORE, text); }
@@ -365,7 +366,7 @@ function render() {
   }
   const busy = state !== 'idle';
   const hasText = !window.Conference?.multi() && !!els.editor.value;
-  const noKey = window.Conference?.usesGroq() ? !groqSettings() : !getKey();
+  const noKey = pairedTest ? !getKey() || !groqSettings() : window.Conference?.usesGroq() ? !groqSettings() : !getKey();
   const length = busy ? els.text.textContent.length : els.editor.value.length;
   els.editor.hidden = busy || (!hasText && !editing);
   els.text.hidden = !busy;
@@ -384,7 +385,9 @@ function render() {
   $('reviewCount').hidden = busy || !hasText;
   $('reviewCount').textContent = $('count').textContent;
   $('meter').hidden = state !== 'recording';
-  const [phase, label] = labels[state] || ['文字起こし', noKey ? 'API キーを設定' : hasText ? 'タップで録音再開' : 'タップで録音開始'];
+  const [phase, label] = labels[state] || (pairedTest
+    ? ['比較テスト・最長10分', noKey ? 'API キーを設定' : '両方に送って比較']
+    : ['文字起こし', noKey ? 'API キーを設定' : hasText ? 'タップで録音再開' : 'タップで録音開始']);
   const title = micTest ? phase + '・マイクテスト' : phase;
   if ($('phase').textContent !== title) $('phase').textContent = title;
   if ($('micLabel').textContent !== label) $('micLabel').textContent = label;
@@ -1420,11 +1423,18 @@ function stop(byUser, reason = byUser ? 'finished' : 'interrupted') {
     const tentative = sessions.some(s => s.interim.trim());
     sessions.forEach((s) => { if (s.interim) { Conference.commit(s,s.interim,true); s.text = join(s.text, s.interim); s.interim = ''; } });
     const text = Conference.draft();
+    const comparison = pairedTest && byUser ? {text:spoken(), tentative} : null;
     if (compareModels) Conference.captureLive(spoken(), tentative);
     showDiagnostic(true);
     sessions.forEach(closeSession); sessions = []; active = null;
     const multi = Conference.multi();
     await Conference.stopped(reason);
+    if (pairedTest) {
+      setState('idle');
+      if (comparison) Conference.showPair(comparison);
+      else Conference.discardPair();
+      return '';
+    }
     if (multi) { setState('idle'); return ''; }
     if (text !== base) undoText = null;
     els.editor.value = text;
@@ -1433,7 +1443,7 @@ function stop(byUser, reason = byUser ? 'finished' : 'interrupted') {
     els.editor.scrollTop = els.editor.scrollHeight;
     return text;
   });
-  if (Conference.multi() || reason === 'paused') return;
+  if (pairedTest || Conference.multi() || reason === 'paused') return;
   if (byUser && (committedText() || interimText() || sessions.some(s => s.pending))) copyWhenReady(done);
   else if (byUser) done.then((t) => {
     if (state !== 'idle' || t !== els.editor.value) return;
@@ -1596,6 +1606,7 @@ function writeAudio(s, msg) {
   }
   s.ws.send(msg);
   s.sent = true;
+  if (pairedTest) Conference.countPairSend();
   if (diagnostic) diagnostic.sent++;
 }
 function sendAudio(buf, inputPower) {
@@ -1764,7 +1775,7 @@ document.addEventListener('visibilitychange', () => {
 // ---------- 起動 ----------
 mode = setting('mode') || 'VERBATIM';
 // 空文字も保存済みの状態。消去後に旧版の本文を再表示しない。
-els.editor.value = localStorage.getItem(TEXT_STORE) ??
+els.editor.value = pairedTest ? '' : localStorage.getItem(TEXT_STORE) ??
   (localStorage.getItem('s2t_trial54_preview_text') || localStorage.getItem('s2t_trial54_text') || '');
 setState('idle');
 if (audioDebug) {

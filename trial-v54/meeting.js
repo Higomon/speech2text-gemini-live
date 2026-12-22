@@ -207,6 +207,7 @@ window.Conference = (() => {
   const liveTitle = traceLive ? 'Liveの認識履歴' : 'Liveの発話検出を比較';
   let previewFrames = [];
   let liveClip = null;
+  let pair = null;
   function discardPreview() {
     liveClip = null;
     if (!previewFrames.length) return;
@@ -413,7 +414,7 @@ window.Conference = (() => {
     }
     return true;
   }
-  const restored = restoreSolo().catch(() => false);
+  const restored = pairedTest ? Promise.resolve(false) : restoreSolo().catch(() => false);
   function saveSolo(text, recording = null) {
     if (multi || (!recording && (m || state !== 'idle'))) return soloQueue;
     soloQueue = soloQueue
@@ -680,6 +681,13 @@ window.Conference = (() => {
   }
   async function begin(append = false) {
     if (busy || state !== 'idle' || (finished() && append !== true)) return;
+    if (pairedTest && (panel.open || !getKey() || !groqSettings())) {
+      if (!panel.open) {
+        openSetup();
+        showPage(getKey() ? 'groq' : 'key');
+      }
+      return;
+    }
     const settings = recordingSettings(usesGroq());
     if (!settings) return;
     if (retryAudio.length) {
@@ -741,6 +749,7 @@ window.Conference = (() => {
   }
   function ready() {
     const a = m;
+    if (pairedTest) pair = {frames:[], sent:0};
     const appending = finished();
     if (appending) {
       if (a.audioDeleted || (a.expiresAt && a.expiresAt <= Date.now())) {
@@ -797,6 +806,10 @@ window.Conference = (() => {
     }
     const data = new Int16Array(buf);
     m.samples += data.length;
+    if (pair) {
+      pair.frames.push(data);
+      if (m.samples >= 600 * rate) queueMicrotask(() => stop(true));
+    }
     if (debugReplay && (!multi || compareNoise) && !document.hidden) {
       previewFrames.push({ data, before, baseline });
       if (previewFrames.length > (!multi && compareModels ? 600 : 100)) previewFrames.shift();
@@ -904,7 +917,7 @@ window.Conference = (() => {
     if (reason === 'finished' && !a.warning.includes('未保存')) a.warning = '';
     setStatus('');
     if (!multi && reason !== 'paused') {
-      await finishSolo();
+      if (!pairedTest) await finishSolo();
       release(true);
       return;
     }
@@ -973,7 +986,8 @@ window.Conference = (() => {
     }
     const groq = usesGroq();
     const awake = state === 'recording' && wakeLock && !wakeLock.released;
-    const label = (groq ? 'Groq' : 'Gemini Live') + (awake ? ' · 消灯防止中' : '');
+    const label = pairedTest ? 'Gemini Live ＋ Groq' :
+      (groq ? 'Groq' : 'Gemini Live') + (awake ? ' · 消灯防止中' : '');
     if ($('engine').textContent !== label) $('engine').textContent = label;
     const picker = $('chooseEngine');
     picker.hidden = !multi || !!m || busy || state !== 'idle' || editing || tidying;
@@ -1039,7 +1053,7 @@ window.Conference = (() => {
     $('pickup').disabled = state === 'finishing';
     if (room) showPickup();
     showFilters();
-    $('library').hidden = editing || tidying;
+    $('library').hidden = pairedTest || editing || tidying;
     for (const id of ['people', 'library', 'openSetup']) $(id).disabled = locked;
     $('meeting').hidden = !m;
     if (!m) {
@@ -1173,6 +1187,7 @@ window.Conference = (() => {
       head = el('div', null, 'turnHeading'),
       f = el('textarea', null, 'turnText');
     f.rows = 1;
+    if (pairedTest) f.readOnly = true;
     f.spellcheck = false;
     f.onfocus = () => {
       detach();
@@ -2069,6 +2084,100 @@ window.Conference = (() => {
     paint(second, b, right, keepRight);
     return '下線は異なる箇所です。';
   }
+  // 比較専用。マイクから取り直さず、Liveに渡した補正後のPCMをそのまま使う。
+  function showPair({text, tentative}) {
+    const take = pair;
+    pair = null;
+    if (!take?.frames.length || document.hidden) {
+      setStatus('比較できる音声がありません。');
+      return;
+    }
+    const pcm = new Int16Array(take.frames.length * 1600);
+    take.frames.forEach((frame, i) => pcm.set(frame, i * 1600));
+    take.frames.length = 0;
+    const controller = new AbortController();
+    const {signal} = controller;
+    modal('同じ録音で比較');
+    panel.classList.add('pairPanel', 'comparison');
+    const player = el('audio');
+    const url = URL.createObjectURL(MeetingAI.wavBlob(pcm));
+    player.src = url;
+    player.controls = true;
+    player.setAttribute('aria-label', '比較に使った音声');
+    const info = el('small', previewLevel(pcm));
+    if (take.sent * 1600 !== pcm.length) info.textContent += '　Liveに未送信の区間あり';
+    panel.append(info, player);
+    const results = el('div', null, 'pairResults');
+    panel.append(results);
+    function column(name, label) {
+      const box = el('section');
+      const head = el('div');
+      const result = el('p');
+      result.setAttribute('role', 'status');
+      const copy = button('コピー', async () => {
+        try {
+          await navigator.clipboard.writeText(result.textContent);
+          copy.textContent = 'コピー済み';
+        } catch { copy.textContent = 'コピー失敗'; }
+      });
+      copy.setAttribute('aria-label', name + 'をコピー');
+      const title = el('div');
+      title.append(el('strong', name), el('small', label));
+      head.append(title, copy);
+      box.append(head, result);
+      results.append(box);
+      return (value, fallback) => {
+        result.textContent = value || fallback;
+        result.classList.toggle('muted', !value);
+        copy.hidden = !value;
+      };
+    }
+    const live = column('Gemini Live', tentative ? '暫定結果を含む' : 'リアルタイム');
+    const groq = column('Groq', 'Whisper Large V3');
+    live(text, '文字なし');
+    const retry = button('Groq を再試行', submit);
+    panel.append(retry);
+    closePreviewPlayer = () => {
+      closePreviewPlayer = null;
+      controller.abort();
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+      URL.revokeObjectURL(url);
+      if (panel.open && panel.contains(player)) panel.close();
+    };
+    // 長い録音は約1分ずつ。再試行時にも成功した区間は送り直さない。
+    let offset = 0;
+    const lines = [];
+    async function submit() {
+      retry.hidden = true;
+      try {
+        const key = groqSettings()?.key;
+        while (offset < pcm.length && !signal.aborted && panel.open) {
+          groq('', '認識中… ' + clock(offset) + ' / ' + clock(pcm.length));
+          let end = pcm.length;
+          if (end - offset > 60 * rate) {
+            const from = offset + 48 * rate;
+            end = from + MeetingAI.whisperCut(pcm.subarray(from, from + 12 * rate));
+          }
+          const rows = await MeetingAI.transcribeGroq({pcm:pcm.subarray(offset, end), start:offset, key, signal});
+          if (signal.aborted || !panel.open) return;
+          for (const row of rows) lines.push(applyDict(tidy(row.text)));
+          offset = end;
+        }
+        if (!signal.aborted) {
+          groq(lines.join('\n'), '文字なし');
+          if (text && lines.length) highlightChanges(...results.querySelectorAll('p'));
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        groq('', error.status === 429 ? 'Groq の利用上限です。' :
+          [401,403].includes(error.status) ? 'Groq キーを確認してください。' : 'Groq の認識に失敗しました。');
+        retry.hidden = false;
+      }
+    }
+    submit();
+  }
   function showComparison(record) {
     const clip = liveClip;
     const current = clip && (!record || record.id === clip.id);
@@ -2853,6 +2962,7 @@ window.Conference = (() => {
     refresh();
   }
   async function expire() {
+    if (pairedTest) return;
     const ids = await store.expire();
     if (m && (ids.includes(m.id) || (m.expiresAt && m.expiresAt <= Date.now()))) forgetAudio();
   }
@@ -2878,9 +2988,16 @@ window.Conference = (() => {
   restored.then((ok) => {
     if (ok && els.editor.value && !solo) saveSolo(els.editor.value);
   });
-  if (params.get('mic') === 'check') checkMicrophone();
+  if (pairedTest) {
+    document.body.classList.add('pairedTest');
+    $('people').hidden = true;
+  }
+  else if (params.get('mic') === 'check') checkMicrophone();
   else if (compareModels && ['1','listen','file'].includes(params.get('notes'))) run(comparisonNotes)();
   return {
+    countPairSend() { if (pair) pair.sent++; },
+    discardPair() { pair = null; },
+    showPair,
     captureLive(text, tentative) {
       if (!m || m.segments.length !== 1 || m.samples > rate * 60 || document.hidden) return;
       const model = modelFor('live') === DEFAULT_MODELS.live ? 'Live 1' : modelFor('live');
