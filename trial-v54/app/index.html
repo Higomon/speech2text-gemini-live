@@ -401,9 +401,10 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 
 /* The footer only appears when a transcript is available. */
 #recorder:has(#postActions:not([hidden])){grid-template-rows:auto minmax(0,1fr) auto auto}
-#postActions{display:grid;grid-template-columns:1fr 1fr 56px;gap:10px;padding:0 var(--pad) 14px}
-#postActions button{border:1px solid var(--line);border-radius:16px;min-height:56px;font-weight:600;gap:8px}
+#postActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 56px;gap:10px;padding:0 var(--pad) 14px}
+#postActions button{border:1px solid var(--line);border-radius:16px;min-height:56px;font-weight:600;gap:8px;white-space:nowrap}
 #postActions svg,.sheet-item svg{color:var(--blue);width:22px;height:22px}
+#postActions #undoBtn{background:var(--tint);color:var(--blue);border-color:transparent}
 #postActions #moreBtn svg{color:var(--ink)}
 #postActions button:active,.sheet-item:active{background:var(--quiet)}
 #actions button{white-space:nowrap}
@@ -424,7 +425,19 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #panel input{width:100%;padding:12px;background:var(--quiet);border:0;border-radius:12px}
 #panel>button.primary{text-align:center;margin-top:10px;border:0}
 #panel>button.danger{color:var(--red)}
-@media(max-width:360px){#postActions{gap:6px;grid-template-columns:1fr 1fr 46px;padding-inline:10px}#postActions button{gap:4px;font-size:15px}#inside .sheet-item{gap:7px}}
+@media(max-width:450px){
+  #postActions{gap:7px;grid-template-columns:repeat(3,minmax(0,1fr)) 48px;padding-inline:12px}
+  #postActions button{gap:5px;font-size:15px}
+  #postActions #undoBtn{gap:3px;font-size:14px}
+  #postActions svg{width:20px;height:20px}
+}
+@media(max-width:370px){
+  #postActions{gap:5px;grid-template-columns:repeat(3,minmax(0,1fr)) 44px;padding-inline:8px}
+  #postActions button{gap:3px;font-size:14px}
+  #postActions svg{width:18px;height:18px}
+  #postActions #undoBtn svg{display:none}
+  #inside .sheet-item{gap:7px}
+}
 @media(max-height:480px){#postActions{padding-bottom:5px}#postActions button{min-height:44px}}
 #editorBox{display:flex;flex-direction:column;min-height:0;min-width:0}
 #editor{flex:1;width:100%;min-height:0;resize:none;padding:16px var(--pad);border:0;outline:none;background:transparent;color:var(--ink);font:inherit;font-size:var(--size);line-height:1.85;letter-spacing:inherit;overflow-wrap:anywhere;overscroll-behavior:contain;appearance:none;-webkit-appearance:none}
@@ -487,7 +500,8 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
       <svg aria-hidden="true"><use id="symbol" href="#mic"/></svg><span id="startTitle">タップで録音開始</span>
     </button>
   <div id="postActions" hidden><button id="tidyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6"/></svg>整える</button>
-    <button id="copyNow" aria-label="本文をコピー"><svg aria-hidden="true"><use href="#copy"/></svg>コピー</button><button id="moreBtn" aria-label="その他の操作" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path stroke-width="2.8" d="M7 12h.01M12 12h.01M17 12h.01"/></svg></button></div></main>
+    <button id="copyNow" aria-label="本文をコピー"><svg aria-hidden="true"><use href="#copy"/></svg>コピー</button><button id="clear" aria-label="本文をクリア">
+  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 21H8l-5-5a2 2 0 0 1 0-3L13 3a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L11 21m-4-12 8 8m-4 4h11"/></svg>クリア</button><button id="moreBtn" aria-label="その他の操作" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path stroke-width="2.8" d="M7 12h.01M12 12h.01M17 12h.01"/></svg></button></div></main>
 </div>
 <dialog id="sheet" aria-labelledby="title">
   <div class="dialog-head"><h2 id="title"></h2><button aria-label="閉じる" autofocus id="close"><svg aria-hidden="true"><use href="#closeIcon"/></svg></button></div>
@@ -1582,10 +1596,37 @@ async function formatNote(st) {
     tidying=false;progressText='';render();$('editor').scrollTop=0;
   }
 }
+function syncTextActions(){
+  const empty=!current?.text;
+  const undo=$('undoBtn'), clear=$('clear');
+  const restoring=empty && undoText!==null;
+  // After clearing, put Undo directly under the thumb. Keep the existing
+  // header shortcut for edits and formatting when there is text to clear.
+  const anchor=restoring?clear:$('newNote');
+  if(undo.parentElement!==anchor.parentElement)anchor.before(undo);
+  undo.hidden=undoText===null;
+  undo.disabled=tidying;
+  clear.hidden=restoring;
+  clear.disabled=$('tidyBtn').disabled=$('copyNow').disabled=$('moreBtn').disabled=tidying||empty;
+  $('provider').hidden=!!current&&!job&&!empty&&undoText!==null;
+}
+function replaceBody(text,undo){
+  editor.blur();
+  undoText=undo;
+  current={...current,text};
+  // A legacy note is read-only here. Don't create an empty copy just for Clear.
+  if(!current.legacy)persistNote();
+  clearTimeout(copiedTimer);
+  $('copyNow').innerHTML=icon('copy')+'コピー';
+  notice='';render();editor.scrollTop=0;
+}
+$('clear').onclick=()=>{
+  if(!current?.text||tidying||job)return;
+  replaceBody('',current.text);
+};
 $('undoBtn').onclick=()=>{
-  if(undoText===null||tidying||job)return;
-  current={...current,text:undoText};
-  undoText=null;notice='';persistNote();render();$('editor').scrollTop=0;
+  if(!current||undoText===null||tidying||job)return;
+  replaceBody(undoText,null);
 };
 // Home owns only its mode and notes. The production draft remains independent.
 const HOME = 's2t_home_', RATE = 16000;
@@ -1656,6 +1697,7 @@ editor.oninput=()=>{
   if(current.legacy)current={id:newId(),date:Date.now(),seconds:current.seconds,title:current.title};
   current={...current,text:editor.value};
   persistNote();
+  syncTextActions();
   $('hint').textContent=storageWarning;
   $('hint').dataset.error=String(!!storageWarning);
   notice='';
@@ -1663,8 +1705,7 @@ editor.oninput=()=>{
 editor.onblur=()=>{
   if(beforeEdit!==undefined && editor.value!==beforeEdit){
     undoText=beforeEdit;
-    $('undoBtn').hidden=false;
-    $('provider').hidden=true;
+    syncTextActions();
   }
   beforeEdit=undefined;
 };
@@ -1701,9 +1742,8 @@ function render() {
   const body=editingSurface?$('editorBox'):$('take');
   if($('hint').parentElement!==body)body.append($('hint'));
   editor.readOnly=tidying;
-  $('undoBtn').hidden=undoText===null;
-  $('newNote').disabled=$('undoBtn').disabled=$('tidyBtn').disabled=$('moreBtn').disabled=$('copyNow').disabled=tidying;
-  $('provider').hidden=!!current&&!job&&undoText!==null;
+  $('newNote').disabled=tidying;
+  syncTextActions();
   $('symbol').setAttribute('href',running?'#stop':retry?'#file':'#mic');
   const action=running?'停止':retry?'文字起こしを再試行':tidying?progressText:busy?job.progress:current?'録音再開':'録音開始';
   $('startTitle').textContent=busy||retry?action:'タップで'+action;
