@@ -430,6 +430,23 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #editor{flex:1;width:100%;min-height:0;resize:none;padding:16px var(--pad);border:0;outline:none;background:transparent;color:var(--ink);font:inherit;font-size:var(--size);line-height:1.85;letter-spacing:inherit;overflow-wrap:anywhere;overscroll-behavior:contain;appearance:none;-webkit-appearance:none}
 #editorBox #hint{padding:4px var(--pad) 10px;font-size:14px;line-height:1.5;max-height:30%;overflow:auto}
 @media(max-height:480px){#editor{padding-block:6px}}
+
+/* Keep the same pencil and bin symbols throughout the notebook. */
+#panel>.menuItem{display:flex;justify-content:flex-start;gap:14px;min-height:56px}
+#panel .noteDelete svg{display:block;margin:auto}
+#panel.deleteConfirm{width:min(calc(100% - 40px),360px);padding:22px 20px 20px}
+#panel .deleteTarget{display:flex;align-items:center;gap:14px;padding:2px 2px 22px}
+#panel .noteBadge{display:grid;place-items:center;flex:none;width:48px;height:48px;background:var(--tint);color:var(--blue);border-radius:14px}
+#panel .noteBadge svg{width:27px;height:27px;stroke-width:1.65}
+#panel .deleteTarget h2{font-size:17px;line-height:1.45;font-weight:600;letter-spacing:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#panel .deleteTarget small{display:block;font-size:13px;margin-top:3px;line-height:1.45;font-variant-numeric:tabular-nums}
+#panel .deleteActions{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#panel .deleteActions button{display:grid;place-items:center;min-height:56px;border-radius:17px;background:var(--quiet);color:var(--ink)}
+#panel .deleteActions .danger{background:#d92d3c;color:white}
+#panel .deleteActions svg{width:26px;height:26px}
+#panel .cancelDelete svg{stroke-width:2.2}
+#panel .deleteActions button:active{transform:scale(.97)}
+@media(max-width:360px){#panel.deleteConfirm{padding:18px 16px 16px}#panel .deleteTarget{gap:10px}#panel .deleteTarget small{font-size:12px}}
 </style>
 </head>
 <body>
@@ -2141,11 +2158,6 @@ render();
     f.select();
     f.focus();
   }
-  function confirmAction(title, desc, action, label = '削除する') {
-    modal(title);
-    panel.append(el('p', desc));
-    option(label, action, 'danger');
-  }
   function noteDate(timestamp) {
     const d = new Date(timestamp),
       today = new Date();
@@ -2188,7 +2200,8 @@ render();
     if (note.id === current?.id) open.setAttribute('aria-current', 'true');
     const more = button('•••', () => editNote(note), 'noteOptions');
     more.setAttribute('aria-label', note.title + ' の操作');
-    const remove = button('削除', () => deleteNote(note), 'noteDelete');
+    const remove = withIcon(button('', () => deleteNote(note), 'noteDelete'), 'trash');
+    remove.setAttribute('aria-label', '削除');
     remove.inert = true;
     face.append(open, more);
     row.append(remove, face);
@@ -2217,6 +2230,7 @@ render();
     return row;
   }
 
+  paths.document='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v5a1 1 0 0 0 1 1h5M8 12h8m-8 4h5';
   const titleFrom=text=>Array.from(text.trim().split(/\r?\n/)[0]).slice(0,32).join('')||'無題';
   async function showNotes(){
     if(job||tidying)return;
@@ -2289,12 +2303,45 @@ render();
   function editNote(note){
     modal('ノートの操作',false,showNotes);
     panel.append(el('p',note.title));
-    option('名前を変更',()=>ask('ノート名',note.title,title=>changeNote(note,title)));
-    option('削除',()=>deleteNote(note),'danger');
+    menuItem('edit','名前を変更',()=>ask('ノート名',note.title,title=>changeNote(note,title)));
+    panel.append(withIcon(button('削除',()=>deleteNote(note),'menuItem danger'),'trash'));
   }
   function deleteNote(note){
-    const detail=note.kind==='solo'?'本文':'音声・発言録・議事録';
-    confirmAction('ノートを削除しますか？',note.title+'\n'+(note.legacy?'旧版の':'')+detail+'を削除します。元に戻せません。',()=>changeNote(note,null));
+    // Keep the destructive action separate from the swipe and menu triggers.
+    if(!panel.open)origin=document.activeElement;
+    const meeting=note.kind!=='solo';
+    const target=el('div',null,'deleteTarget');
+    const badge=el('span',null,'noteBadge');
+    badge.append(icon(meeting?'waveform':'document'));
+    const summary=el('div');
+    const title=el('h2',note.title||'無題');
+    title.id='panelTitle';
+    title.setAttribute('aria-label','ノートを削除しますか？ '+title.textContent);
+    const date=new Date(note.createdAt).toLocaleDateString('ja-JP');
+    summary.append(title,el('small',date+'　'+noteInfo(note)));
+    target.append(badge,summary);
+
+    const actions=el('div',null,'deleteActions');
+    const cancel=withIcon(button('',showNotes,'cancelDelete'),'close');
+    cancel.setAttribute('aria-label','キャンセル');
+    cancel.title='キャンセル';
+    const remove=withIcon(button('',async()=>{
+      remove.disabled=true;
+      panel.close();
+      await changeNote(note,null);
+    },'danger'),'trash');
+    remove.setAttribute('aria-label','削除する');
+    remove.title='削除する';
+    const detail=el('span',(note.legacy?'旧版の':'')+(meeting?'音声・発言録・議事録':'本文')+'を削除します。元に戻せません。');
+    detail.id='deleteDetail';
+    detail.hidden=true;
+    remove.setAttribute('aria-describedby',detail.id);
+    actions.append(cancel,remove);
+    panel.className='deleteConfirm';
+    panel.replaceChildren(target,actions,detail);
+    panel.scrollTop=0;
+    if(!panel.open)panel.showModal();
+    cancel.focus({preventScroll:true});
   }
   $('all').onclick=run(showNotes);
 })();
