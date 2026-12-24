@@ -2547,13 +2547,13 @@ const lab=params.get('compare')==='1'?(()=>{
   section.innerHTML=`
     <label for="labClip">比較する区間</label>
     <div class="labPicker"><select id="labClip"></select></div>
+    <div id="labOriginal"></div>
     <div id="labListen" class="group"><button>原音</button><button>自動補正</button></div>
     <audio id="labPlayer" controls preload="metadata"></audio>
     <div id="labSummary"></div>
-    <div id="labOriginal"></div>
+    <details id="labDetails" hidden><summary>再解析した文章を見る</summary><div id="labResults"></div></details>
     <p id="labTerms"></p>
     <button id="labCopy">診断と比較結果をコピー</button>
-    <details id="labDetails" hidden><summary>認識した文章を見る</summary><div id="labResults"></div></details>
     <p>コピーには数値と設定だけを含みます。文字数は正解率を表しません。</p>
     <button id="labReset">録音を消してやり直す</button>`;
   const run=document.createElement('button');
@@ -2565,7 +2565,7 @@ const lab=params.get('compare')==='1'?(()=>{
   const exit=button(head.parentNode,'','戻る',()=>{
     if(job||session||clips.length&&!confirm('テスト音声と比較結果を消して戻りますか？'))return;
     erase();
-    location.replace(location.pathname+'?v=71');
+    location.replace(location.pathname+'?v=72');
   });
   head.before(exit);exit.id='labExit';
   const choices=document.querySelector('.captureOptions');
@@ -2584,7 +2584,7 @@ const lab=params.get('compare')==='1'?(()=>{
     if(!c||c.n===width){
       if(clips.length>=40){stop();return null;}
       c={start:clips.length*width,n:0,pcm:[new Int16Array(240000),new Int16Array(240000)],
-        partials:0,finals:0,starts:0,ends:0,text:'',results:[]};
+        partials:0,finals:0,starts:0,ends:0,text:'',references:[],results:[]};
       clips.push(c);
     }
     const [raw,pcm]=data;
@@ -2594,14 +2594,29 @@ const lab=params.get('compare')==='1'?(()=>{
     for(const x of new Int16Array(raw))ss+=x*x;
     return {pcm,inputPower:ss/1600/32768**2};
   }
-  // Receive time in the original stream, not inferred speech timestamps.
-  function response(m){
+  // Keep the original receipt counters for diagnostics. For listening, align
+  // complete turns to the audio timeline, including a new socket's base offset.
+  function response(m,part){
     const c=clips.at(-1);if(!c)return;
     if(m.voiceActivity?.type==='ACTIVITY_START')c.starts++;
     if(m.voiceActivity?.type==='ACTIVITY_END')c.ends++;
     const sc=m.serverContent;
     if(sc?.interimInputTranscription?.text?.trim())c.partials++;
-    if(sc?.inputTranscription?.text?.trim()){c.finals++;c.text+=sc.inputTranscription.text;}
+    const input=sc?.inputTranscription;
+    if(!input?.text?.trim())return;
+    c.finals++;c.text+=input.text;
+    const start=part.start+Math.round(input.speechStartOffsetMs*RATE/1000);
+    const end=part.start+Math.round(input.speechEndOffsetMs*RATE/1000);
+    if(input.speechStartOffsetMs==null||!Number.isFinite(start)||!Number.isFinite(end)||
+       start<part.start||end<=start||end>part.endSample){
+      c.references.push({text:input.text,estimated:true});
+      return;
+    }
+    // An utterance spanning the cut is context for both clips, not two finals.
+    const size=width*1600;
+    for(let i=Math.floor(start/size);i*size<end;i++){
+      clips[i].references.push({text:input.text,crosses:start<i*size||end>(i+1)*size});
+    }
   }
   function level(pcm){
     let power=0,peak=0,clipped=0;
@@ -2612,19 +2627,23 @@ const lab=params.get('compare')==='1'?(()=>{
     const db=x=>x?(20*Math.log10(x/32768)).toFixed(1):'−∞';
     return {rms:db(Math.sqrt(power/pcm.length)),peak:db(peak),clipped};
   }
-  function range(c){
-    return stamp(c.start)+' – '+stamp(c.start+c.n)+'　'+(c.n/10).toFixed(1)+'秒';
-  }
+  const interval=c=>stamp(c.start)+' – '+stamp(c.start+c.n);
+  const range=c=>interval(c)+'　'+(c.n/10).toFixed(1)+'秒';
   function finish(){
     if(!clips.length)return;
     select.replaceChildren();
     for(const [i,c] of clips.entries()){
       c.pcm=c.pcm.map(a=>a.subarray(0,c.n*1600));
       c.levels=c.pcm.map(level);
-      select.add(new Option(range(c)+'　'+(c.finals?'確定 '+c.finals:c.partials?'暫定のみ':'文字なし'),i));
+      c.reference=c.references.map(r=>r.text.trim()).join(' ');
+      const chars=Array.from(c.reference);
+      const cue=chars.length?chars.slice(0,8).join('')+(chars.length>8?'…':''):c.partials?'暫定のみ':'確定文なし';
+      select.add(new Option(interval(c)+'　'+cue,i));
     }
-    index=Math.max(0,clips.findIndex(c=>!c.finals&&!c.partials&&c.n===width));
-    select.value=String(index);listen(0);draw();
+    const first=clips.find(c=>c.references.some(r=>!r.estimated&&!r.crosses))
+      ||clips.find(c=>c.reference)||clips.find(c=>c.partials)||clips[0];
+    index=clips.indexOf(first);
+    select.value=String(index);listen(1);draw();section.scrollTop=0;
   }
   function releaseAudio(){
     player.pause();
@@ -2644,7 +2663,11 @@ const lab=params.get('compare')==='1'?(()=>{
       b.textContent=names[j]+' '+c.levels[j].rms+' dBFS';b.setAttribute('aria-pressed',String(i===j));
     });
   }
-  select.onchange=()=>{if(!session){index=Number(select.value);notice='';listen(variant);draw();}};
+  select.onchange=()=>{
+    if(session)return;
+    index=Number(select.value);notice='';$('labDetails').open=false;
+    listen(variant);draw();section.scrollTop=0;
+  };
   [...$('labListen').children].forEach((b,i)=>b.onclick=()=>listen(i));
   function metrics(r){
     if(r.error)return r.error;
@@ -2654,9 +2677,11 @@ const lab=params.get('compare')==='1'?(()=>{
   }
   function report(){
     const lines=[diagnostics.report(),'比較　'+DEFAULT_MODELS.live+' / VERBATIM / ja-JP / 辞書なし',
-      '区間は収録音声基準。録音時の通知は受信時点で集計。'];
+      '選択中 '+range(clips[index])+'　比較済み '+clips.filter(c=>c.results.length).length+' / '+clips.length+'区間',
+      '録音時の通知は受信時点で集計。参照文は発話時刻優先。境界をまたぐ文は両区間に表示。'];
     clips.forEach(c=>{
       lines.push(range(c)+'　録音時 開始 '+c.starts+' 終了 '+c.ends+' 暫定 '+c.partials+' 確定 '+c.finals+' ('+count(c.text)+'字)');
+      if(c.reference||c.results.length)lines.push('参照文 '+count(c.reference)+'字　受信時刻で代用 '+c.references.filter(r=>r.estimated).length+'件　境界 '+c.references.filter(r=>r.crosses).length+'件');
       c.levels.forEach((l,v)=>lines.push(names[v]+' 平均 '+l.rms+' 最大 '+l.peak+' dBFS 上限値 '+l.clipped+'サンプル'));
       c.results.forEach((r,i)=>{
         if(!r)return;
@@ -2675,19 +2700,25 @@ const lab=params.get('compare')==='1'?(()=>{
   function draw(){
     if(!clips.length||job)return;
     const c=clips[index],groq=!!keyFor('groq');
+    $('state').textContent=interval(c);
+    $('provider').textContent='全 '+clock(Math.floor((clips.at(-1).start+clips.at(-1).n)/10));
     select.disabled=$('labReset').disabled=exit.disabled=$('openSetup').disabled=!!session;
     const original=$('labOriginal');original.replaceChildren();
-    put(original,'b','録音時のLive　暫定 '+c.partials+'回・確定 '+c.finals+'回');
-    put(original,'div',c.text||'確定文なし');
-    put(original,'small','受信時刻で集計。発話とずれる場合があります。');
+    put(original,'b','録音時のLive');
+    put(original,'div',c.reference||'この区間に確定文はありません');
+    const notes=[];
+    if(c.references.some(r=>r.estimated))notes.push('受信時刻が目安です。前の区間もご確認ください。');
+    if(c.references.some(r=>r.crosses))notes.push('前後の区間にまたがる発言を含みます。');
+    if(!notes.length)notes.push(!c.reference&&clips.some(clip=>clip.reference)?
+      '上の一覧から文字のある区間も選べます。':'再生して、比べたい会話を確認してください。');
+    put(original,'small',notes.join(''));
     $('labTerms').textContent=notice||(session?'比較中は画面を開いたままにしてください。':
       'この区間をGoogleに4回'+(groq?'、Groqに2回':'')+'送信し、API利用枠を使います。約2分。'+
       (groq?'':'Groqはキー未設定のため省略します。'));
-    if(!session)run.textContent=(c.results.length?'もう一度比較':'この区間を比較')+'（'+(groq?6:4)+'条件）';
+    if(!session)run.textContent=(c.results.length?'この区間を再比較':(c.n/10).toFixed(c.n%10?1:0)+'秒だけ比較')+'（'+(groq?6:4)+'条件）';
     const table=$('labResults');table.replaceChildren();
     const summary=$('labSummary');summary.replaceChildren();
     $('labDetails').hidden=!c.results.length;
-    $('labOriginal').hidden=!!c.results.length;
     if(c.results.length){
       for(const h of ['確定文字数',...names])put(summary,'small',h);
       for(let m=0;m<(c.results[4]||groq?3:2);m++){
@@ -2697,9 +2728,6 @@ const lab=params.get('compare')==='1'?(()=>{
           put(summary,'b',!r?'—':r.error?'エラー':count(r.text)+'字');
         }
       }
-      put(table,'h3','録音時のLive');
-      put(table,'div',c.text||'確定文なし');
-      put(table,'small','受信時刻で集計。発話とずれる場合があります。');
     }
     for(let m=0;m<modes.length;m++){
       if(!c.results[2*m]&&!c.results[2*m+1])continue;
@@ -2766,7 +2794,6 @@ const lab=params.get('compare')==='1'?(()=>{
     $('fileMode').hidden=true;
     $('people').disabled=true;
     if(ready){
-      $('state').textContent='聞き比べ';$('provider').textContent='';
       draw();
     }else if(!job){
       $('state').textContent='比較用の録音';
@@ -3036,7 +3063,7 @@ function connectLive(part) {
     let m;
     try{m=JSON.parse(typeof ev.data==='string'?ev.data:new TextDecoder().decode(ev.data));}catch{return;}
     const sc=m.serverContent;
-    lab?.response(m);
+    lab?.response(m,part);
     const interim=sc?.interimInputTranscription?.text;
     const draft=interim?applyDict(interim):'';
     diagnostics.response(m,draft!==part.interim);
