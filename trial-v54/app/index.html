@@ -534,6 +534,34 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
   #meetingTabs{margin-inline:12px}
   #analysisStatus{min-height:30px}
 }
+#meter{gap:0;min-width:44px;height:44px}
+#reportBtn{margin-left:auto;font-weight:500}
+.status:has(#reportBtn:not([hidden])) #actions{margin-left:6px}
+@media(max-width:410px){
+  .status:has(#reportBtn:not([hidden])):has(#undoBtn:not([hidden])) #provider{display:none}
+  .status:has(#reportBtn:not([hidden])):has(#fileMode:not([hidden])) #provider{display:none}
+}
+.report{font-variant-numeric:tabular-nums;line-height:1.45;font-size:15px}
+.report small,.reportLabels{color:var(--sub);font-size:13px}
+.reportHead,.dbPair,.reportStats{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.reportHead button{font-size:14px;color:var(--blue);font-weight:600}
+.dbPair{background:var(--quiet);border-radius:16px;padding:12px 0}
+.dbPair div{flex:1;text-align:center}
+.dbPair div+div{border-left:1px solid var(--line)}
+.dbPair strong{display:block;font-size:28px;line-height:1.15;margin-top:4px}
+.reportSetting{display:block;text-align:center;padding:8px 0 12px}
+.reportStats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 4px}
+.reportStats div{text-align:center}
+.reportStats b{display:block;font-weight:600}
+.reportMessage{margin-top:12px;font-size:14px;color:var(--sub);text-align:center}
+.reportTable{max-height:175px;overflow:auto;overscroll-behavior:contain;font-size:14px}
+@media(min-height:800px){.reportTable{max-height:245px}}
+.reportLabels,.reportRows>div{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));text-align:right;border-bottom:1px solid var(--line);height:35px;align-items:center}
+.reportTable span:first-child{text-align:left}
+.reportLabels{position:sticky;top:0;background:var(--panel)}
+.reportEvents,.reportHelp{display:block;white-space:pre-line;margin-top:12px}
+.reportEvents[hidden]{display:none}
+@media(max-width:360px){.reportTable,.reportLabels,.report small{font-size:12px}.reportStats b{font-size:14px}}
 </style>
 </head>
 <body>
@@ -584,7 +612,8 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
     <div class="status">
       <h2><span id="state">文字起こし</span><span id="provider"></span></h2>
       <button id="fileMode" hidden><svg aria-hidden="true"><use href="#folder"/></svg>音声を読み込む</button>
-      <span id="meter" aria-hidden="true" hidden></span><span id="elapsed" hidden>00:00</span>
+      <button id="meter" aria-label="録音診断を表示" aria-haspopup="dialog" hidden></button>
+      <button id="reportBtn" aria-haspopup="dialog" hidden>診断</button><span id="elapsed" hidden>00:00</span>
       <div id="actions" hidden>
         <button id="undoBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12"/></svg>元に戻す</button><button id="newNote"><svg aria-hidden="true"><use href="#plus"/></svg>新規</button>
       </div>
@@ -821,7 +850,7 @@ const rawMic = deviceMic || micTest || navigator.userAgentData?.platform === 'An
 const roomMic = !rawMic && params.get('mic') !== 'standard' &&
   (params.get('mic') === 'room' || /iPhone|iPad/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-const audioDebug = false;
+const audioDebug = true;
 const ROTATE_SEC = Math.max(15, Number(params.get('rot')) || 540); // 接続を切り替える間隔（テスト用に ?rot= で短くできる）
 const FINAL_WAIT_MS = 3000;   // 停止・切り替えの後に確定文を待つ上限
 const MAX_RETRY = 3;          // 予期しない切断からの再接続の上限（30 秒以内）
@@ -1866,6 +1895,7 @@ function discardUndoAudio(){
   clearedMeeting=null;
 }
 function resetView(){
+  diagnostics.clear();
   cancelAnalysis();
   noteView='body';discardUndoAudio();
 }
@@ -2279,7 +2309,206 @@ function updateMeter(buffer){
     levels[levels.length-1]=Math.min(1,Math.sqrt(Math.sqrt(power/(pcm.length||1))/32768)*2.3);
   }else levels.fill(0);
   meterBars.forEach((bar,i)=>bar.style.height=(3+levels[i]*29)+'px');
+  return buffer?.byteLength ? power/(buffer.byteLength/2)/32768**2 : 0;
 }
+// One microphone take, held only in this tab. Never retain PCM, transcripts,
+// credentials, socket URLs, or device names in a diagnostic report.
+const diagnostics=(()=>{
+  let d=null,view=null;
+  const interval=30;
+  const blank=()=>({n:0,input:0,measured:0,output:0,sent:0,replies:0,interim:0,final:0,queue:0});
+  const elapsed=()=>d.stopAt??(performance.now()-d.start)/1000;
+  const time=s=>clock(Math.floor(s));
+  const seconds=n=>(n/RATE).toFixed(1);
+  const db=(power,n)=>!n?'—':power===0?'−∞':String(Math.round(10*Math.log10(power/n)));
+  const modeName=()=>{
+    const input=roomMic?pickupNames[pickup]:deviceMic?'端末補正':rawMic?'端末入力':'標準';
+    const noise=!micFilters()||pickup==='raw'?'オフ':humNames[filters.hum]+(filters.lowCut?' ＋ 120 Hz':'');
+    return '集音 '+input+'  ·  ノイズ '+noise+'  ·  '+(job.people==='auto'?'人数 自動':job.people+'人');
+  };
+  function event(name){
+    if(d&&!d.finished)d.events.push(time(elapsed())+'　'+name);
+  }
+  function begin(id){
+    d={start:performance.now(),id,live:id==='live',total:blank(),rows:[],recent:[],events:[],
+       lastReply:null,lastText:null,lastChange:null,lastMic:0,connections:0,setting:modeName()};
+    event(d.setting);
+  }
+  function row(){
+    const index=Math.max(0,Math.ceil(elapsed()/interval)-1);
+    while(d.rows.length<=index)d.rows.push(blank());
+    return d.rows[index];
+  }
+  function audio(input,output,n){
+    if(!d)return;
+    const t=elapsed();
+    if(t-d.lastMic>=2)event('入力間隔 '+(t-d.lastMic).toFixed(1)+'秒');
+    d.lastMic=t;
+    const recent=blank();
+    for(const r of [d.total,row(),recent]){
+      r.n+=n;r.output+=output*n;
+      if(Number.isFinite(input)){r.measured+=n;r.input+=input*n;}
+    }
+    d.recent.push(recent);
+    if(d.recent.length>10)d.recent.shift();
+  }
+  function sent(n,queued=0){
+    if(!d)return;
+    for(const r of [d.total,row()]){
+      r.sent+=n;
+      r.queue=Math.max(r.queue,queued);
+    }
+  }
+  function response(m,changed){
+    if(!d||m.setupComplete)return;
+    if(m.goAway)event('接続切り替え通知');
+    if(m.error)event('Live エラー');
+    const partial=!!m.serverContent?.interimInputTranscription?.text?.trim();
+    const final=!!m.serverContent?.inputTranscription?.text?.trim();
+    // A final received on close must not mask a stall just before Stop.
+    if(d.stopAt==null){
+      d.lastReply=elapsed();
+      if(partial||final)d.lastText=d.lastReply;
+      if(final||partial&&changed)d.lastChange=d.lastReply;
+    }else if(final)event('停止後に確定文を受信');
+    for(const r of [d.total,row()]){
+      r.replies++;
+      if(partial)r.interim++;
+      if(final)r.final++;
+    }
+  }
+  function connection(){
+    if(d&&++d.connections>1)event('Live 再接続');
+  }
+  function stop(){
+    if(!d)return;
+    d.stopAt=elapsed();
+    row();
+  }
+  function finish(){
+    if(!d)return;
+    d.finished=true;
+    renderReport();
+  }
+  function clear(){
+    d=null;view=null;
+  }
+  function refresh(){
+    if(!d)return;
+    row();
+    const setting=modeName();
+    if(d.setting!==setting){d.setting=setting;event(setting);}
+    if(view&&sheet.open&&Math.floor(elapsed()*2)!==view.tick)renderReport();
+  }
+  function levelsOf(r){
+    return [db(r.input,r.measured),db(r.output,r.n)];
+  }
+  function cells(r,i){
+    const result=[time(i*interval),...levelsOf(r)];
+    if(d.live)result.push(seconds(r.sent),r.interim,r.final);
+    else result.push(seconds(r.n));
+    return result;
+  }
+  function columns(){
+    return ['開始','入力',d.live?'送信前':'補正後',...(d.live?['送出','暫定','確定']:['収録'])];
+  }
+  function details(){
+    const t=elapsed(),r=d.total;
+    const ago=at=>at===null?'未受信':Math.floor(t-at)+'秒前';
+    const lines=[['収録',seconds(r.n)+'秒']];
+    if(d.live)lines.push(['送出',seconds(r.sent)+'秒'],['最終応答',ago(d.lastReply)],
+      ['文字更新',ago(d.lastChange)],['暫定',r.interim+'回'],['確定',r.final+'回']);
+    return lines;
+  }
+  function report(){
+    const [input,output]=levelsOf(d.total);
+    const lines=[label[d.id]+'　'+time(elapsed()),'平均 dBFS　入力 '+input+'　補正後 '+output,
+      ...details().map(pair=>pair.join(' '))];
+    if(d.live)lines.push('最終文字受信 '+(d.lastText===null?'なし':time(d.lastText)),
+      '応答 '+d.total.replies+'回　接続 '+d.connections+'回　送信待ち最大 '+d.total.queue+' B');
+    lines.push(...d.events,'30秒ごとの記録（dBFS・秒・回）',columns().join('\t'));
+    d.rows.forEach((r,i)=>lines.push(cells(r,i).join('\t')+(d.live?'　応答 '+r.replies+'　待ち最大 '+r.queue+' B':'')));
+    return lines.join('\n');
+  }
+  function element(parent,tag,text='',cls=''){
+    const el=document.createElement(tag);
+    if(cls)el.className=cls;
+    el.textContent=text;parent.append(el);return el;
+  }
+  function renderReport(){
+    if(!d||!sheet.open||!view||!inside.contains(view.root))return;
+    const t=elapsed(),done=d.stopAt!=null;
+    view.tick=Math.floor(t*2);
+    view.sub.textContent=label[d.id]+'　'+time(t)+'　'+(done?'録音全体':'直近の音量');
+    const recent=blank();
+    if(!done&&t-d.lastMic<1){
+      for(const r of d.recent)for(const key of ['input','measured','output','n'])recent[key]+=r[key];
+    }
+    const levels=levelsOf(done?d.total:recent);
+    view.input.textContent=levels[0];
+    view.output.textContent=levels[1];
+    details().forEach((pair,i)=>view.values[i].textContent=pair[1]);
+    view.setting.textContent=d.setting;
+    const msg=t-d.lastMic>2?'マイク入力に中断あり':
+      d.live&&t-(d.lastText??0)>=15?'直近'+Math.floor(t-(d.lastText??0))+'秒間は文字の受信なし':
+      d.live&&t-(d.lastChange??0)>=15?'同じ暫定文を繰り返し受信':'';
+    view.message.hidden=!msg;view.message.textContent=msg;
+    // Append only new rows. Keep the history scroll position during updates.
+    const body=view.body;
+    const follow=body.parentElement.scrollHeight-body.parentElement.scrollTop-body.parentElement.clientHeight<10;
+    for(let i=Math.max(0,body.children.length-1);i<d.rows.length;i++){
+      const tr=body.children[i]||element(body,'div');
+      cells(d.rows[i],i).forEach((v,j)=>{
+        const cell=tr.children[j]||element(tr,'span');cell.textContent=v;
+      });
+    }
+    if(follow)body.parentElement.scrollTop=body.parentElement.scrollHeight;
+    view.events.textContent=d.events.join('\n');
+    view.events.hidden=d.events.length<2;
+  }
+  function open(){
+    if(!d)return;
+    openSheet('録音診断');
+    const root=element(inside,'div','','report');
+    const head=element(root,'div','','reportHead');
+    const sub=element(head,'small');
+    const copy=button(head,'','コピー',async()=>{
+      const ok=await copyWhenReady(Promise.resolve(report()),true);
+      copy.textContent=ok?'コピー済み':'コピー失敗';
+      setTimeout(()=>copy.textContent='コピー',1800);
+    });
+    copy.setAttribute('aria-label','診断データをコピー');
+    const pair=element(root,'div','','dbPair');
+    function level(title){
+      const box=element(pair,'div');element(box,'small',title+'  dBFS');return element(box,'strong');
+    }
+    const input=level('入力'),output=level(d.live?'送信前':'補正後');
+    const setting=element(root,'small','','reportSetting');
+    const values=[];
+    if(d.live){
+      const metrics=element(root,'div','','reportStats');
+      for(const [title] of details()){
+        const box=element(metrics,'div');element(box,'small',title);values.push(element(box,'b'));
+      }
+    }else{
+      const line=element(root,'div','収録　');values.push(element(line,'b'));
+    }
+    const message=element(root,'p','','reportMessage');
+    element(root,'h3','30秒ごとの記録');
+    const table=element(root,'div','','reportTable');
+    table.style.setProperty('--cols',columns().length);
+    const header=element(table,'div','','reportLabels');
+    columns().forEach(name=>element(header,'span',name));
+    const body=element(table,'div','','reportRows');
+    const events=element(root,'small','','reportEvents');
+    element(root,'small',d.live?'音量は dBFS、送出は端末が送った秒数です。暫定・確定は文字を受け取った回数です。':'音量は dBFS、収録は秒数です。','reportHelp');
+    view={root,sub,input,output,values,message,body,setting,events};
+    renderReport();
+  }
+  $('meter').onclick=$('reportBtn').onclick=open;
+  sheet.addEventListener('close',()=>{view=null;});
+  return {available:()=>!!d,begin,connection,event,audio,sent,response,refresh,stop,finish,clear};
+})();
 // Home owns only its mode and notes. The production draft remains independent.
 const HOME = 's2t_home_', RATE = 16000;
 let mode = setting('mode') || 'VERBATIM';
@@ -2410,6 +2639,7 @@ function render() {
   $('provider').textContent=needsSetup?'':label[id];
   $('elapsed').hidden=!running;
   $('meter').hidden=!running;
+  $('reportBtn').hidden=!diagnostics.available()||running||busy;
   showAudioControls();
   $('fileMode').hidden=timing!=='record'||!!job||!!current||locked;
   const editingSurface=!!current&&!job;
@@ -2474,6 +2704,7 @@ function addPart(id) {
   return part;
 }
 function connectLive(part) {
+  diagnostics.connection();
   const ws=new WebSocket(WS_BASE+'?key='+encodeURIComponent(getKey()));
   part.ws=ws;
   const valid=()=>part.ws===ws;
@@ -2491,6 +2722,7 @@ function connectLive(part) {
   }
   function fail() {
     if(!valid())return;
+    diagnostics.event('接続終了');
     const active=job.phase==='recording' && job.parts.at(-1)===part && !part.ending;
     close();
     if(active && part.ready && job.reconnects++<MAX_RETRY) {
@@ -2534,6 +2766,10 @@ function connectLive(part) {
     if(!valid())return;
     let m;
     try{m=JSON.parse(typeof ev.data==='string'?ev.data:new TextDecoder().decode(ev.data));}catch{return;}
+    const sc=m.serverContent;
+    const interim=sc?.interimInputTranscription?.text;
+    const draft=interim?applyDict(interim):'';
+    diagnostics.response(m,draft!==part.interim);
     if(m.error){fail();return;}
     if(m.setupComplete && !part.ready) {
       if(ws.readyState!==WebSocket.OPEN){fail();return;}
@@ -2541,13 +2777,12 @@ function connectLive(part) {
       part.ready=true;
       part.since=Date.now();
       if(notice==='Live に再接続しています。'){notice='';render();}
-      for(const b of part.buffers)ws.send(audioMessage(b));
+      for(const b of part.buffers)sendAudio(ws,b);
       part.buffers=[];
       if(part.ending)finish();
     }
-    const sc=m.serverContent;
-    if(sc?.interimInputTranscription?.text) {
-      part.interim=applyDict(sc.interimInputTranscription.text);
+    if(interim) {
+      part.interim=draft;
       paintText();
     }
     if(sc?.inputTranscription?.text?.trim()) {
@@ -2565,14 +2800,20 @@ function rotateLive(part) {
   part.end();
   addPart('live');
 }
-function capture(buffer) {
+function sendAudio(ws,buffer){
+  ws.send(audioMessage(buffer));
+  diagnostics.sent(buffer.byteLength/2,ws.bufferedAmount);
+}
+function capture(data) {
   if(job?.phase!=='recording')return;
-  updateMeter(buffer);
+  const buffer=data.pcm??data;
+  const outputPower=updateMeter(buffer);
+  diagnostics.audio(data.inputPower,outputPower,buffer.byteLength/2);
   const p=job.parts.at(-1);
   trackBlock(p,buffer);
   if(p.id!=='live'||!p.ready)p.buffers.push(buffer);
   else if(p.ws?.readyState===WebSocket.OPEN) {
-    p.ws.send(audioMessage(buffer));
+    sendAudio(p.ws,buffer);
     if(Date.now()-p.since>=ROTATE_SEC*1000)rotateLive(p);
   }
 }
@@ -2586,6 +2827,7 @@ $('instantMode').onclick=()=>select('instant');
 $('recordMode').onclick=()=>select('record');
 
 function prepare(id,progress) {
+  diagnostics.clear();
   notice='';
   const people=selectedPeople();
   const meeting=meetingFor(people,current);
@@ -2602,6 +2844,7 @@ async function start() {
   prepare(id,'マイクを準備中…');
   try {
     await connectMicrophone(token,capture,()=>{
+      diagnostics.event('マイク中断');
       notice='マイクの入力が中断されました。';
       stop();
     });
@@ -2610,12 +2853,14 @@ async function start() {
       ++attempt;cleanupAudio();releaseScreen();job=null;render();return;
     }
     job.phase='recording';
+    diagnostics.begin(id);
     updateMeter();
     addPart(id);
     const start=performance.now();
     function tick() {
       job.seconds=(job.previous?.seconds||0)+Math.floor((performance.now()-start)/1000);
       $('elapsed').textContent=clock(job.seconds);
+      diagnostics.refresh();
     }
     tick();job.timer=setInterval(tick,250);
     render();$('take').scrollTop=$('take').scrollHeight;
@@ -2628,11 +2873,13 @@ async function start() {
 }
 async function stop() {
   if(!job||!['starting','recording'].includes(job.phase))return;
+  diagnostics.stop();
   ++attempt;clearInterval(job.timer);
   job.phase='finishing';job.progress='文字を確定中…';
   if(!job.meeting)job.blocks=[];
   cleanupAudio();render();
   await Promise.all(job.parts.map(p=>p.end?.()));
+  diagnostics.finish();
   await processRecording();
 }
 // Each completed slice advances the retry cursor only after a successful response.
