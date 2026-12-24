@@ -8,7 +8,15 @@
 - **Formatting** cleans up the transcript or creates meeting minutes.
 - **Share** lets you transfer a .txt file with speaker names and timestamps.
 
-Screenshots (Japanese interface) | [Live](docs/live.png) | [Speaker view](docs/speakers.png) | [Share menu](docs/share.png)
+<p>
+  <a href="docs/live.png"><img src="docs/live.png" width="29%" alt="Live transcription in progress"></a>
+  &nbsp;
+  <a href="docs/speakers.png"><img src="docs/speakers.png" width="29%" alt="Transcript grouped by speaker with timestamps"></a>
+  &nbsp;
+  <a href="docs/share.png"><img src="docs/share.png" width="29%" alt="Menu for sharing or saving a text file"></a>
+</p>
+
+Live transcription, speaker view, and sharing in the Japanese interface. Sample dialogue shown.
 
 ## Quick start
 
