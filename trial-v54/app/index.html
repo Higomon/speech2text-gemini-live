@@ -1027,7 +1027,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 <script src="../meeting-ai.js?v=56"></script>
 <script>
 'use strict';
-const VERSION = "78";
+const VERSION = "79";
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
 }
@@ -2670,7 +2670,7 @@ const lab=params.get('compare')==='1'?(()=>{
   const exit=button(head.parentNode,'','戻る',()=>{
     if(job||session||clips.length&&!confirm('テスト音声と比較結果を消して戻りますか？'))return;
     erase();
-    location.replace(location.pathname+'?v=78');
+    location.replace(location.pathname+'?v=79');
   });
   head.before(exit);exit.id='labExit';
   const choices=document.querySelector('.captureOptions');
@@ -3092,6 +3092,26 @@ function render() {
   paintText();
   lab?.render();
 }
+// A dialog receives clicks on both its backdrop and its own empty space.
+// Dismiss on click (not pointerdown) so this tap cannot start recording.
+function onSetupBackdrop(e){
+  if(e.target!==els.setup)return false;
+  const r=els.setup.getBoundingClientRect();
+  return e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom;
+}
+let backdropPress=null;
+els.setup.addEventListener('pointerdown',e=>{
+  backdropPress=e.isPrimary&&e.button===0&&onSetupBackdrop(e)?{x:e.clientX,y:e.clientY}:null;
+});
+els.setup.addEventListener('pointermove',e=>{
+  if(backdropPress&&Math.hypot(e.clientX-backdropPress.x,e.clientY-backdropPress.y)>10)backdropPress=null;
+});
+els.setup.addEventListener('pointercancel',()=>{backdropPress=null;});
+els.setup.addEventListener('click',e=>{
+  const start=backdropPress;
+  backdropPress=null;
+  if(start&&onSetupBackdrop(e)&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<=10)$('closeSetup').click();
+});
 function refreshKeys(){
   if(!job&&!analysis&&!tidying&&!els.setup.open)render();
 }
