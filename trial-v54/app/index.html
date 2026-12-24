@@ -486,6 +486,10 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #meetingTabs [aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #0002}
 #meetingView{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 var(--pad);font-size:var(--size);line-height:1.7;overflow-wrap:anywhere}
 #meetingView p{white-space:pre-wrap;padding:0 0 16px}
+#meetingView .turnText{position:relative;padding:0;margin-bottom:16px}
+#meetingView .turnText::before{display:block;content:attr(data-value) "\200b";visibility:hidden}
+#meetingView .turnText textarea{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;appearance:none;resize:none;overflow:hidden;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;white-space:pre-wrap;overflow-wrap:anywhere;caret-color:var(--blue);outline:none}
+#meetingView .turnText:focus-within::after{content:"";position:absolute;inset:0 auto 0 -7px;width:2px;background:var(--blue);border-radius:1px}
 #meetingView article+article{border-top:1px solid var(--line)}
 #meetingView article>div{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px}
 #meetingView article button{font-size:15px;font-weight:600;gap:8px;color:var(--blue);min-width:0}
@@ -1034,7 +1038,7 @@ body.running dialog::backdrop{border:var(--recording-frame)}
 <script src="../meeting-ai.js?v=56"></script>
 <script>
 'use strict';
-const VERSION = "81";
+const VERSION = "82";
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
 }
@@ -1880,11 +1884,20 @@ $('copyNow').onclick=async()=>{
     await navigator.clipboard.writeText(activeText());
     if(note===current)copied();
   } catch {
+    if(note!==current)return;
     if(noteView!=='body'){
+      // DOM selections across separate textareas omit their values.
+      openSheet('選択した内容をコピーしてください');
+      const text=document.createElement('p');
+      text.className='transcript';
+      text.style.whiteSpace='pre-wrap';
+      text.style.overflowWrap='anywhere';
+      text.textContent=activeText();
+      inside.append(text);
       const range=document.createRange();
-      range.selectNodeContents($('meetingView'));
+      range.selectNodeContents(text);
       const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
-      $('hint').textContent='選択した内容をコピーしてください。';return;
+      return;
     }
     $('editor').focus();$('editor').select();
     setStatus('本文を選択しました。コピーしてください。');
@@ -2300,7 +2313,30 @@ function speakerGroups(m){
   return groups;
 }
 const groupTime=g=>clock(Math.floor(g.start/RATE));
-const groupText=g=>g.parts.map(t=>t.text).join('\n');
+// A menu join keeps the paragraph break. Backspace removes it.
+const turnChunk=(t,i)=>(i&&t.joinPrevious!=='inline'?'\n':'')+t.text;
+const groupText=g=>g.parts.map(turnChunk).join('');
+function editGroup(g,value,caret){
+  if(g.parts.length===1){g.parts[0].text=value;return;}
+  // Move the original timestamp boundaries along with the edited range.
+  const old=groupText(g),delta=value.length-old.length;
+  let start=0,end=old.length;
+  while(start<caret&&start<old.length&&old[start]===value[start])start++;
+  while(end>start&&end+delta>caret&&old[end-1]===value[end+delta-1])end--;
+  let offset=0,from=0;
+  for(const [i,t] of g.parts.entries()){
+    offset+=turnChunk(t,i).length;
+    const to=i===g.parts.length-1?value.length:
+      offset<=start?offset:Math.max(offset,end)+delta;
+    let part=value.slice(from,to);
+    if(i&&t.joinPrevious===true){
+      if(part.startsWith('\n'))part=part.slice(1);
+      else t.joinPrevious='inline';
+    }
+    t.text=part;
+    from=to;
+  }
+}
 function speakerText(m){
   return speakerGroups(m).map(g=>groupTime(g)+'　'+(m.names[g.speaker]||'話者不明')+'\n'+groupText(g)).join('\n\n');
 }
@@ -2392,6 +2428,54 @@ async function openMinutes(){
   noteView='minutes';notice='';render();$('meetingView').scrollTop=0;
   back.focus({preventScroll:true});
 }
+function editTurnField(field,m,groups,g,refresh){
+  let composing=false;
+  field.readOnly=!!(analysis||tidying);
+  field.addEventListener('compositionstart',()=>{composing=true;});
+  field.addEventListener('compositionend',()=>{composing=false;});
+  function save(){
+    field.parentNode.dataset.value=field.value;
+    persistNote();
+    $('hint').textContent=storageWarning;
+    $('hint').dataset.error=String(!!storageWarning);
+  }
+  field.oninput=()=>{
+    if(field.readOnly||current?.meeting!==m)return;
+    editGroup(g,field.value,field.selectionStart);
+    delete m.minutes;
+    save();
+  };
+  function join(e){
+    if(field.readOnly||current?.meeting!==m||composing||e.isComposing||e.defaultPrevented||
+      !e.cancelable||field.selectionStart!==0||field.selectionEnd!==0)return;
+    const i=groups.indexOf(g),prev=groups[i-1];
+    if(!g.speaker||prev?.speaker!==g.speaker)return;
+    e.preventDefault();
+    // Keep the active textarea mounted so the phone keyboard stays open.
+    const article=field.closest('article'),above=article.previousElementSibling;
+    const caret=groupText(prev).length;
+    const y=field.getBoundingClientRect().top;
+    const height=above.querySelector('textarea').getBoundingClientRect().height;
+    g.parts[0].joinPrevious='inline';
+    g.parts=prev.parts.concat(g.parts);
+    g.start=prev.start;
+    groups.splice(i-1,1);
+    above.remove();
+    refresh();
+    save();
+    field.setSelectionRange(caret,caret);
+    const box=$('meetingView');
+    box.scrollTop+=field.getBoundingClientRect().top+height-parseFloat(getComputedStyle(field).lineHeight)-y;
+  }
+  field.onkeydown=e=>{
+    if(e.key==='Escape'&&!composing&&!e.isComposing)field.blur();
+    if(e.key==='Backspace'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey){
+      if(e.repeat&&!composing&&!e.isComposing&&field.selectionEnd===0)e.preventDefault();
+      else join(e);
+    }
+  };
+  field.onbeforeinput=e=>{if(e.inputType==='deleteContentBackward')join(e);};
+}
 function drawMeeting(m){
   const box=$('meetingView'), scroll=box.scrollTop;
   box.replaceChildren();
@@ -2407,15 +2491,25 @@ function drawMeeting(m){
     else if(!count)line('small','話者を判別できませんでした。話者名をタップして指定できます。');
     else if(m.people!=='auto'&&count!==Number(m.people))line('small','指定 '+m.people+'人　・　判定 '+count+'人');
     const groups=speakerGroups(m);
-    for(const [index,g] of groups.entries()){
+    for(const g of groups){
       const article=line('article',''),head=line('div','',article);
-      const b=button(head,'','',()=>changeSpeaker(m,groups,index));
-      const review=g.parts.some(t=>t.review);
+      const b=button(head,'','',()=>changeSpeaker(m,groups,groups.indexOf(g)));
       b.textContent=(m.names[g.speaker]||'話者不明')+' ⌄';
       b.setAttribute('aria-haspopup','dialog');
-      if(review)b.setAttribute('aria-label',b.textContent+'（要確認）');
-      line('time',(review?'要確認　':'')+groupTime(g),head);
-      line('p',groupText(g),article);
+      const time=line('time','',head),wrap=line('p','',article);
+      wrap.className='turnText';
+      const field=line('textarea','',wrap);
+      field.rows=1;
+      field.spellcheck=false;
+      function refresh(){
+        const review=g.parts.some(t=>t.review);
+        b.setAttribute('aria-label',b.textContent+(review?'（要確認）':''));
+        time.textContent=(review?'要確認　':'')+groupTime(g);
+        field.setAttribute('aria-label',(m.names[g.speaker]||'話者不明')+' '+groupTime(g)+' の発言');
+        wrap.dataset.value=field.value=groupText(g);
+      }
+      refresh();
+      editTurnField(field,m,groups,g,refresh);
     }
   }
   box.scrollTop=scroll;
@@ -2727,7 +2821,7 @@ const lab=params.get('compare')==='1'?(()=>{
   const exit=button(head.parentNode,'','戻る',()=>{
     if(job||session||clips.length&&!confirm('テスト音声と比較結果を消して戻りますか？'))return;
     erase();
-    location.replace(location.pathname+'?v=81');
+    location.replace(location.pathname+'?v=82');
   });
   head.before(exit);exit.id='labExit';
   const choices=document.querySelector('.captureOptions');
