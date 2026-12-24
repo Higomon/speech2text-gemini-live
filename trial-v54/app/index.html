@@ -567,6 +567,13 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 }
 :root:has(.studio){background:#fff}
 :root[data-theme=dark]:has(.studio){background:#000}
+/* Keep the recording indicator tied to capture, even during silence or scrolling. */
+body.running{--recording-frame:clamp(4px,.85vmin,7px) solid #ff3b30}
+body.running::after{
+  content:"";position:fixed;inset:0;z-index:2;pointer-events:none;
+  border:var(--recording-frame)
+}
+body.running dialog::backdrop{border:var(--recording-frame)}
 .studio .frame{
   width:min(100%,1440px);gap:14px;
   padding-top:max(12px,env(safe-area-inset-top));
@@ -1027,7 +1034,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 <script src="../meeting-ai.js?v=56"></script>
 <script>
 'use strict';
-const VERSION = "79";
+const VERSION = "80";
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
 }
@@ -2670,7 +2677,7 @@ const lab=params.get('compare')==='1'?(()=>{
   const exit=button(head.parentNode,'','戻る',()=>{
     if(job||session||clips.length&&!confirm('テスト音声と比較結果を消して戻りますか？'))return;
     erase();
-    location.replace(location.pathname+'?v=79');
+    location.replace(location.pathname+'?v=80');
   });
   head.before(exit);exit.id='labExit';
   const choices=document.querySelector('.captureOptions');
