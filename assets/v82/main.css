@@ -775,3 +775,11 @@ body.running dialog::backdrop{border:var(--recording-frame)}
   .studio #recorder{--pad:16px}
   .studio.running #recorder[data-mode=instant] .status{width:304px}
 }
+
+/* Keep the native speaker picker inside its visible touch target in Safari. */
+.people select{min-width:0;max-width:100%;padding:0;overflow:hidden}
+:lang(en) #setup .sizes button{font-size:15px}
+@media(max-width:370px){
+  html[lang=en] .studio .modes button{font-size:15px;gap:4px}
+  html[lang=en] .studio #postActions button{font-size:13px}
+}

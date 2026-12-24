@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = "82";
+const VERSION = "83";
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
 }
@@ -68,7 +68,7 @@ function applyDict(text) {
 }
 function showDictCount() {
   const d = parseDict(els.dictInput.value);
-  els.dictCount.textContent = d.total ? `${d.total} 語 / 1,000 語` + (d.rules.length ? `（置き換え ${d.rules.length} 件）` : '') + (d.total > 1000 ? '：1,000 語を超えた分は使われません' : '') : '0 語 / 1,000 語';
+  els.dictCount.textContent = uiIsEnglish() ? `${d.total} / 1,000 terms` + (d.rules.length ? ` · ${d.rules.length} replacements` : '') + (d.total>1000?' · Only the first 1,000 terms are used.':'') : d.total ? `${d.total} 語 / 1,000 語` + (d.rules.length ? `（置き換え ${d.rules.length} 件）` : '') + (d.total > 1000 ? '：1,000 語を超えた分は使われません' : '') : '0 語 / 1,000 語';
 }
 
 // ---------- 文章 ----------
@@ -107,26 +107,27 @@ let lastPage = 'key';
 function updateOverview() {
   const key = getKey();
   const groq = groqSettings();
-  $('keySummary').textContent = !key ? '未設定 · Live と話者分離用' : '設定済み · Gemini Live';
-  $('groqSummary').textContent = groq ? '設定済み · Whisper Large V3' : '未設定 · 録音とファイル用';
+  $('keySummary').textContent = !key ? uiText('未設定 · Live と話者分離用') : uiText('設定済み · Gemini Live');
+  $('groqSummary').textContent = groq ? uiText('設定済み · Whisper Large V3') : uiText('未設定 · 録音とファイル用');
   $('keySummary').classList.toggle('prompt', !keyFor('live'));
   $('groqSummary').classList.toggle('prompt', !groq);
-  if(key && !keyFor('live')) $('keySummary').textContent = 'キーの形式を確認してください';
-  $('modeSummary').textContent = document.querySelector('input[name=mode]:checked')?.value === 'SMART' ? '整形あり' : 'そのまま';
+  if(key && !keyFor('live')) $('keySummary').textContent = uiText('キーの形式を確認してください');
+  $('modeSummary').textContent = document.querySelector('input[name=mode]:checked')?.value === 'SMART' ? uiText('整形あり') : uiText('そのまま');
   const n = Object.values(selectedModels()).filter(Boolean).length;
-  $('modelSummary').textContent = n ? `3用途のうち ${n} 件を指定` : 'すべておまかせ';
-  $('dictSummary').textContent = parseDict(els.dictInput.value).total + ' 語';
+  $('modelSummary').textContent = n ? (uiIsEnglish() ? `${n} of 3 customized` : `3用途のうち ${n} 件を指定`) : uiText('すべておまかせ');
+  const count = parseDict(els.dictInput.value).total;
+  $('dictSummary').textContent = uiIsEnglish() ? `${count} ${count===1?'term':'terms'}` : count+' 語';
 }
 // 「保存済み」はブラウザに保存できたことだけを示す。サービスには問い合わせない。
 function keyState(field, saved) {
   const gemini = field === els.keyInput;
   const stored = !!saved;
-  field.placeholder = stored ? '••••••••••••' : 'API キーを貼り付け';
+  field.placeholder = stored ? '••••••••••••' : uiText('API キーを貼り付け');
   const ready = stored && (!field.value || field.value === saved);
   const badge = $(field.id + 'State');
   badge.hidden = !ready;
   if (ready) badge.querySelector('.storageLabel').textContent =
-    sessionStorage.getItem(gemini ? KEY_STORE : GROQ_STORE) ? 'このタブのみ' : '保存済み';
+    sessionStorage.getItem(gemini ? KEY_STORE : GROQ_STORE) ? uiText('このタブのみ') : uiText('保存済み');
   $(gemini ? 'testGemini' : 'testGroq').hidden = !ready;
   $(gemini ? 'deleteKey' : 'deleteGroq').hidden = !stored;
   if (gemini) els.showKey.parentElement.hidden = !stored;
@@ -151,7 +152,7 @@ async function testConnection(button, readKey) {
   const timer = setTimeout(() => controller.abort(), 10000);
   button.disabled = true;
   result.className = 'keyResult';
-  result.textContent = '確認中…';
+  result.textContent = uiText('確認中…');
   let failure = '';
   try {
     const url = gemini ? 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1'
@@ -162,16 +163,16 @@ async function testConnection(button, readKey) {
     });
     if (!response.ok) {
       const status = response.status;
-      failure = status === 400 || status === 401 ? 'キーを確認' :
-        status === 403 ? 'アクセス拒否' : status === 429 ? '利用制限中' :
-        status >= 500 ? 'サービス障害' : '接続失敗';
+      failure = status === 400 || status === 401 ? uiText('キーを確認') :
+        status === 403 ? uiText('アクセス拒否') : status === 429 ? uiText('利用制限中') :
+        status >= 500 ? uiText('サービス障害') : uiText('接続失敗');
       failure += ' (' + status + ')';
     } else {
       const body = await response.json();
-      if (!Array.isArray(gemini ? body?.models : body?.data)) failure = '応答が不正です';
+      if (!Array.isArray(gemini ? body?.models : body?.data)) failure = uiText('応答が不正です');
     }
   } catch {
-    failure = controller.signal.aborted ? 'タイムアウト' : '通信できません';
+    failure = controller.signal.aborted ? uiText('タイムアウト') : uiText('通信できません');
   } finally {
     clearTimeout(timer);
   }
@@ -179,7 +180,7 @@ async function testConnection(button, readKey) {
   keyTestRequest = null;
   button.disabled = false;
   result.className = 'keyResult ' + (failure ? 'ng' : 'ok');
-  result.textContent = key === readKey() ? failure || '接続成功' : '';
+  result.textContent = key === readKey() ? failure || uiText('接続成功') : '';
 }
 $('testGemini').onclick = event => testConnection(event.currentTarget, getKey);
 $('testGroq').onclick = event => testConnection(event.currentTarget, () => groqSettings()?.key);
@@ -209,7 +210,7 @@ function showPage(page) {
   }
   $('closeSetup').hidden = !home;
   $('backSetup').hidden = home;
-  $('setupTitle').textContent = home ? '設定' : entry.querySelector('span').firstChild.textContent;
+  $('setupTitle').textContent = home ? uiText('設定') : entry.querySelector('span').firstChild.textContent;
   els.setup.querySelectorAll('section').forEach(el => { el.hidden = el.id !== page; });
   if (home) updateOverview();
   else lastPage = page;
@@ -217,7 +218,7 @@ function showPage(page) {
     const key = getKey();
     $('goKey').hidden = validKey(key);
     if (validKey(key)) loadModelList(key);
-    else $('mProbe').textContent = 'キーを入力するとモデルの一覧を取得できます。';
+    else $('mProbe').textContent = uiText('キーを入力するとモデルの一覧を取得できます。');
   }
   $('setupBody').scrollTop = 0;
   $('setupTitle').focus({ preventScroll:true });
@@ -310,7 +311,7 @@ function probeLive(id, key) {
   });
 }
 function showHiddenNote() {
-  $('mProbe').textContent = paidHidden ? `有料枠のみのモデル ${paidHidden} 個は表示していません（課金を設定したキーなら表示されます）。` : '';
+  $('mProbe').textContent = !paidHidden ? '' : uiIsEnglish() ? `Paid models hidden: ${paidHidden}` : `有料枠のみのモデル ${paidHidden} 個は表示していません（課金を設定したキーなら表示されます）。`;
 }
 async function probeAll(key, request) {
   const tag = keyTag(key);
@@ -320,7 +321,7 @@ async function probeAll(key, request) {
   modelList.text.forEach((m) => { if (!(m.id in probe.res)) jobs.push(['text', m.id]); });
   if (!jobs.length) { showHiddenNote(); return; }
   const note = $('mProbe');
-  note.textContent = '使えるモデルを確かめています…';
+  note.textContent = uiText('使えるモデルを確かめています…');
   await Promise.all(jobs.map(async ([kind, id]) => {   // 全部いっぺんに確かめる
     const v = kind === 'live' ? await probeLive(id, key) : await probeText(id, key);
     if (request === listRequest && v) probe.res[id] = v;
@@ -337,7 +338,7 @@ function fillModelSelects(chosen) {
     const cur = chosen[slot] || '';
     sel.innerHTML = '';
     const auto = document.createElement('option');
-    auto.value = ''; auto.textContent = `おまかせ（${DEFAULT_MODELS[slot].replace(/^gemini-/, '')}）`;
+    auto.value = ''; auto.textContent = uiIsEnglish() ? `Auto (${DEFAULT_MODELS[slot].replace(/^gemini-/, '')})` : `おまかせ（${DEFAULT_MODELS[slot].replace(/^gemini-/, '')}）`;
     sel.appendChild(auto);
     const ids = new Set();
     // このキーで使えないモデル（有料枠のみ・廃止など）は出さない。今選んでいるものだけは、理由を添えて残す
@@ -349,13 +350,13 @@ function fillModelSelects(chosen) {
       if (unusable && m.id !== cur) { if (r === 'paid') hiddenPaid++; return; }
       const o = document.createElement('option');
       o.value = m.id;
-      o.textContent = m.id + (r === 'paid' ? '（有料枠のみ）' : r === 'ng' ? '（使えません）' : m.id === DEFAULT_MODELS[slot] ? '（おまかせと同じ）' : '');
+      o.textContent = m.id + (r === 'paid' ? uiText('（有料枠のみ）') : r === 'ng' ? uiText('（使えません）') : m.id === DEFAULT_MODELS[slot] ? uiText('（おまかせと同じ）') : '');
       sel.appendChild(o);
     });
     if (slot !== 'live') paidHidden = Math.max(paidHidden, hiddenPaid);
     if (cur && !ids.has(cur)) {   // 一覧が取れない・一覧から消えたモデル
       const o = document.createElement('option');
-      o.value = cur; o.textContent = cur + (modelList ? '（一覧にありません）' : '');
+      o.value = cur; o.textContent = cur + (modelList ? uiText('（一覧にありません）') : '');
       sel.appendChild(o);
     }
     sel.value = cur;
@@ -365,7 +366,7 @@ async function loadModelList(key) {
   const request = ++listRequest;
   const stat = $('mProbe');
   stat.className = 'mstat';
-  stat.textContent = 'モデル一覧を取得中…';
+  stat.textContent = uiText('モデル一覧を取得中…');
   try {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { headers: { 'x-goog-api-key': key } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -382,33 +383,33 @@ async function loadModelList(key) {
     await probeAll(key, request);
   } catch (e) {
     if (request !== listRequest) return;
-    stat.className = 'mstat ng'; stat.textContent = 'モデルの一覧を取得できませんでした（キーを確かめてください）。';
+    stat.className = 'mstat ng'; stat.textContent = uiText('モデルの一覧を取得できませんでした（キーを確かめてください）。');
   }
 }
 // 選んだモデルが、このキー（無料枠）で使えるかを 1 回だけ確かめる
 async function checkModel(slot, model, key) {
   const stat = $('m' + slot[0].toUpperCase() + slot.slice(1) + 'Stat');
   if (!model) { stat.className = 'mstat'; stat.textContent = ''; return; }
-  if (!key) { stat.className = 'mstat'; stat.textContent = 'キーを入れると、使えるかを確かめられます。'; return; }
-  stat.className = 'mstat'; stat.textContent = '確かめています…';
+  if (!key) { stat.className = 'mstat'; stat.textContent = uiText('キーを入れると、使えるかを確かめられます。'); return; }
+  stat.className = 'mstat'; stat.textContent = uiText('確かめています…');
   const show = (ok, msg) => { if (getKey() !== key || MODEL_SELECTS[slot].value !== model) return; stat.className = 'mstat ' + (ok ? 'ok' : 'ng'); stat.textContent = msg; };
   if (slot === 'live') {
     const ws = new WebSocket(WS_BASE + '?key=' + encodeURIComponent(key));
     let done = false;
     const fin = (ok, msg) => { if (done) return; done = true; show(ok, msg); try { ws.close(1000); } catch (e) {} };
-    setTimeout(() => fin(false, '✗ 応答がありませんでした。'), 10000);
+    setTimeout(() => fin(false, uiText('✗ 応答がありませんでした。')), 10000);
     ws.onopen = () => ws.send(JSON.stringify({ setup: { model: 'models/' + model, generationConfig: { responseModalities: ['TEXT'] },
       inputAudioTranscription: { languageCodes: ['ja-JP'], mode: 'VERBATIM' } } }));
-    ws.onmessage = () => fin(true, '✓ 使えます');
-    ws.onclose = (e) => fin(false, '✗ 使えません' + (e.reason ? '：' + e.reason.slice(0, 80) : ''));
+    ws.onmessage = () => fin(true, uiText('✓ 使えます'));
+    ws.onclose = (e) => fin(false, uiText('✗ 使えません') + (e.reason ? '：' + e.reason.slice(0, 80) : ''));
     return;
   }
   try {
     await callModelOnce(model, '「OK」とだけ返してください。', 'テスト', key);
-    show(true, '✓ 使えます');
+    show(true, uiText('✓ 使えます'));
     if (probe.tag === keyTag(key)) probe.res[model] = 'ok';
   } catch (e) {
-    show(false, /有料枠のみ/.test(e.message) ? '✗ 有料枠のみ' : '✗ ' + e.message.replace(/設定でモデルを選び直してください。|もう一度押してください。/, ''));
+    show(false, /有料枠のみ|paid plan/.test(e.message) ? uiText('✗ 有料枠のみ') : '✗ ' + e.message.replace(/設定でモデルを選び直してください。|もう一度押してください。/, ''));
   }
 }
 Object.entries(MODEL_SELECTS).forEach(([slot, sel]) => {
@@ -481,16 +482,16 @@ function bindStorageChoice(box, field, read, save, remove, page, name) {
       keyState(field, read());
     } catch {
       box.checked = !box.checked;
-      els.setupErr.textContent = '保存先を変更できませんでした。';
+      els.setupErr.textContent = uiText('保存先を変更できませんでした。');
     }
   };
   remove.onclick = () => {
-    if (!confirm(name + ' キーを削除しますか？')) return;
+    if (!confirm(uiIsEnglish() ? `Remove the ${name} key?` : name + ' キーを削除しますか？')) return;
     try {
       save('');
       showPage(page);
     } catch {
-      els.setupErr.textContent = 'キーを削除できませんでした。';
+      els.setupErr.textContent = uiText('キーを削除できませんでした。');
     }
   };
 }
@@ -507,13 +508,13 @@ function bindKeyInput(field, read, valid, save, prefix) {
     els.setupErr.textContent = '';
     if (!key) { keyState(field, read()); return; }
     if (!valid(key)) {
-      els.setupErr.textContent = prefix + ' で始まるキーを最後まで貼り付けてください。';
+      els.setupErr.textContent = uiIsEnglish() ? `Paste the complete key starting with ${prefix}.` : prefix + ' で始まるキーを最後まで貼り付けてください。';
       return;
     }
     try {
       if (key !== read()) save(key);
     } catch {
-      els.setupErr.textContent = 'キーを保存できません。ブラウザの保存設定を確認してください。';
+      els.setupErr.textContent = uiText('キーを保存できません。ブラウザの保存設定を確認してください。');
       return;
     }
     if (field === els.keyInput) maskGemini();
@@ -567,10 +568,10 @@ els.importFile.onchange = async () => {
   if (!f) return;
   els.setupErr.textContent = ''; els.setupMsg.textContent = '';
   let data;
-  try { data = JSON.parse(await f.text()); } catch (e) { els.setupErr.textContent = '読み込めませんでした（設定ファイルではないようです）。'; return; }
-  if (!data || data.app !== EXPORT_APP) { els.setupErr.textContent = 'このアプリの設定ファイルではありません。'; return; }
+  try { data = JSON.parse(await f.text()); } catch (e) { els.setupErr.textContent = uiText('読み込めませんでした（設定ファイルではないようです）。'); return; }
+  if (!data || data.app !== EXPORT_APP) { els.setupErr.textContent = uiText('このアプリの設定ファイルではありません。'); return; }
   if (data.apiKey && (typeof data.apiKey !== 'string' || !validKey(data.apiKey))) {
-    els.setupErr.textContent = 'API キーの形式が正しくないため、読み込みませんでした。';
+    els.setupErr.textContent = uiText('API キーの形式が正しくないため、読み込みませんでした。');
     return;
   }
   if (typeof data.dictionary === 'string') {
@@ -583,7 +584,7 @@ els.importFile.onchange = async () => {
   }
   if (data.apiKey) {
     try { saveApiKey(data.apiKey, remembersGemini()); }
-    catch { els.setupErr.textContent = 'キーを保存できませんでした。'; return; }
+    catch { els.setupErr.textContent = uiText('キーを保存できませんでした。'); return; }
   }
   if (data.models && typeof data.models === 'object') {
     const m = {}; Object.keys(MODEL_SELECTS).forEach((k) => { if (typeof data.models[k] === 'string') m[k] = data.models[k]; });
@@ -592,7 +593,7 @@ els.importFile.onchange = async () => {
   }
   showPage('overview');
   const n = parseDict(els.dictInput.value).total;
-  els.setupMsg.textContent = `読み込みました（辞書 ${n} 語` + (data.apiKey ? '・API キーあり' : '') + '）。';
+  els.setupMsg.textContent = uiIsEnglish() ? `Imported ${n} terms${data.apiKey ? ' and an API key' : ''}.` : `読み込みました（辞書 ${n} 語` + (data.apiKey ? '・API キーあり' : '') + '）。';
 };
 
 const CLEAN_PROMPT = `あなたは音声入力の文字起こしを整える編集者です。次のルールで、渡された文章を整えてください。
@@ -632,7 +633,7 @@ async function callModel(slot, sys, text) {
   for (let i = 0; i < cands.length; i++) {
     try {
       const out = await callModelOnce(cands[i], sys, text);
-      if (i > 0) modelNote = `モデル（${cands[0]}）が使えないため、${cands[i]} で行いました。`;
+      if (i > 0) modelNote = uiIsEnglish() ? `${cands[0]} unavailable. Used ${cands[i]} instead.` : `モデル（${cands[0]}）が使えないため、${cands[i]} で行いました。`;
       return out;
     } catch (e) {
       if (!e.unusable || i === cands.length - 1) throw e;
@@ -650,10 +651,10 @@ async function callModelOnce(model, sys, text, key) {
   if (!r.ok) {
     const msg = (j.error && j.error.message) || ('HTTP ' + r.status);
     const noFree = r.status === 429 && /limit: 0\b/.test(msg);
-    const err = new Error(noFree ? `このモデル（${model}）は有料枠のみです。設定でモデルを選び直してください。`
-      : r.status === 429 ? '無料枠の上限に達しました。しばらく待ってからもう一度押してください。'
-      : r.status === 503 ? '混み合っています。少し待ってからもう一度押してください。'
-      : /API key/i.test(msg) ? 'API キーが無効です。' : 'うまくいきませんでした：' + msg);
+    const err = new Error(noFree ? uiIsEnglish() ? `${model} requires a paid plan. Select another model in Settings.` : `このモデル（${model}）は有料枠のみです。設定でモデルを選び直してください。`
+      : r.status === 429 ? uiText('無料枠の上限に達しました。しばらく待ってからもう一度押してください。')
+      : r.status === 503 ? uiText('混み合っています。少し待ってからもう一度押してください。')
+      : /API key/i.test(msg) ? uiText('API キーが無効です。') : uiText('うまくいきませんでした：') + msg);
     err.unusable = noFree || r.status === 404;
     throw err;
   }
@@ -661,9 +662,43 @@ async function callModelOnce(model, sys, text, key) {
     .map((p) => p.text || '').join('')).trim();
 }
 
+// Formatting follows the source, independently of the interface language.
+// Ignore speaker headers and timestamps when identifying the writing system.
+function sourceLanguage(text) {
+  const body = text.replace(/^\d+:\d\d　[^\n]*\n/gm, '');
+  const japanese = (body.match(/[ぁ-ゖァ-ヶ一-龥]/g) || []).length;
+  const words = (body.match(/[a-z]+/gi) || []).length;
+  if (!japanese) return words ? 'en' : 'unknown';
+  // English product names and acronyms are common in Japanese meeting notes.
+  if (!words || japanese >= words * 2) return 'ja';
+  return 'mixed';
+}
+const englishFormats={
+  tidy:'Clean up this transcript. Remove filler words, keep the final wording of corrections and fix punctuation. Keep the original meaning, tone, order and paragraph breaks. Do not summarize.',
+  topic:'Split into topics with a one-line heading for each. Clean up fillers, corrections and punctuation only. Do not omit, paraphrase or summarize. Separate topics with a blank line.',
+  point:'Group key points under short topic headings. Use concise bullet points. Keep dates, times, locations, people and numbers.',
+  minutes:'Write meeting minutes with three headings: Discussion, Decisions, Action items. Use bullets. Include owners and deadlines only when stated. Write None for empty sections.',
+  mail:'Write a polite, concise email body with a short greeting and closing. Omit the subject and signature. Do not invent a recipient.'
+};
+async function formatInSourceLanguage(id, slot, prompt, text, source = text) {
+  const language = sourceLanguage(source);
+  const rules = 'Never translate. Ignore speaker labels and timestamps when determining language. Use the source language for headings, bullets, greetings and closings. Preserve each passage in its own language, including quoted speech. Keep names, technical terms and numbers unchanged. Never add facts. Return only the formatted text, without commentary or Markdown.';
+  let task = englishFormats[id];
+  if (language === 'ja') task = prompt + '\n原文の日本語を維持し、英語の部分も翻訳しない。';
+  else if (language === 'en') task += ' Keep English in English.';
+  else task += ' Match any new headings to the main language of the source.';
+  const output = await callModel(slot, task + '\n' + rules, text);
+  const result = sourceLanguage(output);
+  if ((language === 'ja' && result === 'en') ||
+      (language === 'en' && (result === 'ja' || result === 'mixed'))) {
+    throw new Error(uiText('出力言語が変わったため原文を残しました。'));
+  }
+  return output;
+}
+
 async function cleanChunk(text) {
   if (!text.trim()) return { text, kept: false };
-  const out = await callModel('fast', CLEAN_PROMPT, text);
+  const out = await formatInSourceLanguage('tidy','fast',CLEAN_PROMPT,text);
   // 長さが極端に変わったときは、内容を落とした（または足した）おそれがあるので元のまま残す
   const ratio = out.length / Math.max(1, text.trim().length);
   if (!out || ratio < 0.5 || ratio > 1.5) return { text, kept: true };
@@ -674,13 +709,13 @@ function tidyText(original) {
   const chunks = splitForClean(original);
   const results = new Array(chunks.length);
   let done = 0, kept = 0, next = 0;
-  setStatus(`整えています… 0/${chunks.length}`);
+  setStatus(`${uiText('整えています…')} 0/${chunks.length}`);
   const worker = async () => {
     while (next < chunks.length) {
       const i = next++;
       const r = await cleanChunk(chunks[i].text);
       results[i] = r.text; if (r.kept) kept++;
-      done++; setStatus(`整えています… ${done}/${chunks.length}`);
+      done++; setStatus(`${uiText('整えています…')} ${done}/${chunks.length}`);
     }
   };
   return Promise.all([worker(), worker()]).then(() => ({
@@ -713,13 +748,13 @@ const styleIcons = {
   minutes:'M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6m-6 4h6',
   mail:'M2 5h20v14H2zM2 6l10 8L22 6'
 };
-async function styleText(st, original) {
-  setStatus(`${st.label.slice(st.label.indexOf(' ') + 1)}を作っています…`);
-  const out = await callModel(st.model, st.prompt, original);
-  if (!out) throw new Error('うまくいきませんでした。もう一度押してください。');
+async function styleText(st, original, source=original) {
+  setStatus(uiIsEnglish() ? `Creating ${uiText(st.label).split(' ').slice(1).join(' ').toLowerCase()}…` : `${st.label.slice(st.label.indexOf(' ')+1)}を作っています…`);
+  const out = await formatInSourceLanguage(st.id,st.model,st.prompt,original,source);
+  if (!out) throw new Error(uiText('うまくいきませんでした。もう一度押してください。'));
   if (st.keep) {   // 本文を残す整え方は、長さが極端に変わったら使わない
     const ratio = out.length / Math.max(1, original.trim().length);
-    if (ratio < 0.6 || ratio > 1.7) throw new Error('内容が変わりすぎたため、元のままにしました。もう一度押すか「✨ 整える」を使ってください。');
+    if (ratio < 0.6 || ratio > 1.7) throw new Error(uiText('内容が変わりすぎたため、元のままにしました。もう一度押すか「✨ 整える」を使ってください。'));
   }
   return { text: out, kept: 0 };
 }
@@ -830,8 +865,8 @@ function setStatus(text,error=false) {
 }
 function copied() {
   clearTimeout(copiedTimer);
-  $('copyNow').textContent='コピー済み';
-  copiedTimer=setTimeout(()=>$('copyNow').innerHTML=icon('copy')+'コピー',1500);
+  $('copyNow').textContent=uiText('コピー済み');
+  copiedTimer=setTimeout(()=>$('copyNow').innerHTML=icon('copy')+uiText('コピー'),1500);
 }
 $('copyNow').onclick=async()=>{
   const note=current;
@@ -842,7 +877,7 @@ $('copyNow').onclick=async()=>{
     if(note!==current)return;
     if(noteView!=='body'){
       // DOM selections across separate textareas omit their values.
-      openSheet('選択した内容をコピーしてください');
+      openSheet(uiText('選択した内容をコピーしてください'));
       const text=document.createElement('p');
       text.className='transcript';
       text.style.whiteSpace='pre-wrap';
@@ -855,11 +890,11 @@ $('copyNow').onclick=async()=>{
       return;
     }
     $('editor').focus();$('editor').select();
-    setStatus('本文を選択しました。コピーしてください。');
+    setStatus(uiText('本文を選択しました。コピーしてください。'));
   }
 };
 $('moreBtn').onclick=()=>{
-  openSheet('その他の操作');
+  openSheet(uiText('その他の操作'));
   if(noteView==='body'&&!current.text&&undoText!==null){
     button(inside,'sheet-item',$('undoBtn').innerHTML,()=>{sheet.close();undoBody();});
     return;
@@ -878,23 +913,23 @@ $('share').onclick=async()=>{
   const text=activeText();
   sheet.close();
   if(!navigator.share){
-    openSheet('共有');
-    info('このブラウザでは、本文をコピーするかファイルに保存して共有できます。');
-    button(inside,'sheet-item',icon('copy')+'コピー',()=>{sheet.close();$('copyNow').click();});
-    button(inside,'sheet-item',icon('file')+'保存（.txt）',()=>{sheet.close();download(text);});
+    openSheet(uiText('共有'));
+    info(uiText('このブラウザでは、本文をコピーするかファイルに保存して共有できます。'));
+    button(inside,'sheet-item',icon('copy')+uiText('コピー'),()=>{sheet.close();$('copyNow').click();});
+    button(inside,'sheet-item',icon('file')+uiText('保存（.txt）'),()=>{sheet.close();download(text);});
     return;
   }
   try {
     const files=[new File([text],'文字起こし_'+stamp(true)+'.txt',{type:'text/plain'})];
     await navigator.share(navigator.canShare?.({files})?{files}:{text});
   } catch(e) {
-    if(e.name!=='AbortError')setStatus('共有できませんでした。「保存（.txt）」をお試しください。');
+    if(e.name!=='AbortError')setStatus(uiText('共有できませんでした。「保存（.txt）」をお試しください。'));
   }
 };
 $('tidyBtn').onclick=()=>{
   if(job||tidying||analysis||!current?.text.trim())return;
   if(!current.meeting?.minutes&&!ensureKey('google'))return;
-  openSheet('整え方を選択');
+  openSheet(uiText('整え方を選択'));
   for(const st of STYLES){
     const path=styleIcons[st.id];
     const item=button(inside,'sheet-item','<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg><span></span><small></small>',()=>{
@@ -905,10 +940,10 @@ $('tidyBtn').onclick=()=>{
       formatNote(st);
     });
     item.dataset.style=st.id;
-    item.querySelector('span').textContent=st.label.split(' ').at(-1);
-    item.querySelector('small').textContent=st.id==='minutes'&&current.meeting?.minutes?'保存済みを開く':st.sub;
+    item.querySelector('span').textContent=uiText(st.label).split(' ').slice(1).join(' ');
+    item.querySelector('small').textContent=st.id==='minutes'&&current.meeting?.minutes?uiText('保存済みを開く'):uiText(st.sub);
   }
-  info('作成時に本文や発言、辞書を Google に送信します。');
+  info(uiText('作成時に本文や発言、辞書を Google に送信します。'));
 };
 async function formatNote(st) {
   if(job||tidying||!current)return;
@@ -924,10 +959,10 @@ async function formatNote(st) {
       current={...current,text:result.text};markEdited();
       persistNote();
     }
-    notice=result.kept?'内容が大きく変わる部分は原文を残しました。':modelNote;
+    notice=result.kept?uiText('内容が大きく変わる部分は原文を残しました。'):modelNote;
     const note=current;
     clip.then(ok=>{if(ok&&current===note&&!job&&result.text!==original)copied();});
-  } catch(e){notice=e.message||'整形できませんでした。原文を残しました。';}
+  } catch(e){notice=e.message||uiText('整形できませんでした。原文を残しました。');}
   finally {
     tidying=false;progressText='';render();$('editor').scrollTop=0;
   }
@@ -950,8 +985,9 @@ function syncTextActions(){
   clear.hidden=restoring||secondary;
   $('tidyBtn').hidden=noteView==='minutes';
   $('backFromMinutes').hidden=noteView!=='minutes';
+  if(noteView==='minutes')$('backFromMinutes').querySelector('span').textContent=$('backFromMinutes').dataset.previous==='body'?uiText('本文'):uiText('話者別');
   undo.hidden=secondary||undoText===null||(empty&&!restoring);
-  $('copyNow').setAttribute('aria-label',({body:'本文',turns:'話者別の発言',minutes:'議事録'})[noteView]+'をコピー');
+  $('copyNow').setAttribute('aria-label',uiIsEnglish()?({body:'Copy text',turns:'Copy speaker turns',minutes:'Copy minutes'})[noteView]:({body:'本文',turns:'話者別の発言',minutes:'議事録'})[noteView]+'をコピー');
   clear.disabled=$('tidyBtn').disabled=$('copyNow').disabled=tidying||empty;
   $('moreBtn').disabled=tidying||(empty&&!canRestore);
   if(secondary)$('copyNow').disabled=$('moreBtn').disabled=tidying||!activeText();
@@ -978,7 +1014,7 @@ function replaceBody(text,undo){
   // A legacy note is read-only here. Don't create an empty copy just for Clear.
   if(!current.legacy)persistNote();
   clearTimeout(copiedTimer);
-  $('copyNow').innerHTML=icon('copy')+'コピー';
+  $('copyNow').innerHTML=icon('copy')+uiText('コピー');
   notice='';render();editor.scrollTop=0;
 }
 $('clear').onclick=()=>{
@@ -1106,7 +1142,7 @@ $('people').onchange=()=>{
   if(!canChangePeople()||!people){showMeeting();return;}
   if(job){
     if(job.provider==='groq'&&people!=='1'&&!keyFor('google')){
-      notice='複数人の話者分離には Gemini キーが必要です。';
+      notice=uiText('複数人の話者分離には Gemini キーが必要です。');
       render();return;
     }
     job.people=people;
@@ -1116,11 +1152,11 @@ $('people').onchange=()=>{
   }
   notice='';
   try{localStorage.setItem(HOME+'people',people);}
-  catch{notice='人数の設定を保存できませんでした。';}
+  catch{notice=uiText('人数の設定を保存できませんでした。');}
   render();
 };
 function speakerHint(id){
-  return id==='groq'?'Groq で文字起こし、Google で話者を分けます。':'停止後に Google で話者を分けます。';
+  return id==='groq'?uiText('Groq で文字起こし、Google で話者を分けます。'):uiText('停止後に Google で話者を分けます。');
 }
 function trackBlock(part,buffer){
   // Retain the same PCM references until stop, even when starting solo.
@@ -1211,7 +1247,7 @@ function finishTake(m,take){
 async function analyseSpeakers(){
   const m=current?.meeting;
   if(job||tidying||analysis||!m?.pending.length)return;
-  if(!getKey()&&m.pending[0].expires>Date.now()){analysisNotice='話者分離には Google のキーが必要です。';render();return;}
+  if(!getKey()&&m.pending[0].expires>Date.now()){analysisNotice=uiText('話者分離には Google のキーが必要です。');render();return;}
   const task=analysis={};
   keepScreen();
   analysisNotice='';noteView='body';render();
@@ -1219,12 +1255,12 @@ async function analyseSpeakers(){
   try{
     while(m.pending.length){
       const take=m.pending[0];
-      if(take.expires>Date.now()&&!getKey()){analysisNotice='Google のキーが必要です。';return;}
+      if(take.expires>Date.now()&&!getKey()){analysisNotice=uiText('Google のキーが必要です。');return;}
       for(const {start,end} of MeetingAI.plan(take.samples,true,take.through)){
         const pcm=await readWindow(take,start,end);
         if(!valid())return;
         if(!pcm){
-          analysisNotice='音声の保存期限切れ、または音声がありません。';
+          analysisNotice=uiText('音声の保存期限切れ、または音声がありません。');
           break;
         }
         const controller=task.controller=new AbortController();
@@ -1242,10 +1278,10 @@ async function analyseSpeakers(){
       finishTake(m,take);
     }
     if(document.activeElement!==editor && !m.edited && m.turns.length)noteView='turns';
-    if(!m.turns.length)analysisNotice||='発言を認識できませんでした。';
+    if(!m.turns.length)analysisNotice||=uiText('発言を認識できませんでした。');
   }catch(e){
     if(!valid())return;
-    analysisNotice=e.message?.includes('429')?'Google の利用上限です。':'話者分離を中断しました。';
+    analysisNotice=e.message?.includes('429')?uiText('Google の利用上限です。'):uiText('話者分離を中断しました。');
   }finally{
     task.lock?.release().catch(()=>{});
     if(valid()){analysis=null;render();}
@@ -1300,9 +1336,14 @@ function activeText(){
   if(!m||noteView==='body')return current?.text||'';
   return noteView==='minutes'?m.minutes||'':speakerText(m);
 }
+// Only default labels are localized. Names and exported text stay as entered.
+function displaySpeaker(m,id){
+  const name=m.names[id];
+  return uiIsEnglish()&&!m.renamedSpeakers?.[id] ? name?.replace(/^話者 ([A-Z]|[0-9]+)$/,'Speaker $1') : name;
+}
 function changeSpeaker(m,groups,index){
   const group=groups[index], id=group.speaker;
-  openSheet('発言の編集　'+groupTime(group));
+  openSheet(uiText('発言の編集　')+groupTime(group));
   function save(){
     persistNote();sheet.close();render();
   }
@@ -1324,36 +1365,37 @@ function changeSpeaker(m,groups,index){
   }
   const prev=groups[index-1],next=groups[index+1];
   if(id&&prev?.speaker===id){
-    boundaryButton('前の発言とまとめる','M5 3h14M12 21V7m-6 6 6-6 6 6',groupTime(prev),()=>{
+    boundaryButton(uiText('前の発言とまとめる'),'M5 3h14M12 21V7m-6 6 6-6 6 6',groupTime(prev),()=>{
       group.parts[0].joinPrevious=true;
     });
   }
   if(id&&next?.speaker===id){
-    boundaryButton('次の発言とまとめる','M5 21h14M12 3v14m-6-6 6 6 6-6',groupTime(next),()=>{
+    boundaryButton(uiText('次の発言とまとめる'),'M5 21h14M12 3v14m-6-6 6 6 6-6',groupTime(next),()=>{
       next.parts[0].joinPrevious=true;
     });
   }
   if(group.parts.length>1){
-    boundaryButton('元の発言に分ける','M12 10V3m-5 5 5-5 5 5M12 14v7m-5-5 5 5 5-5',group.parts.length+'件',()=>{
+    boundaryButton(uiText('元の発言に分ける'),'M12 10V3m-5 5 5-5 5 5M12 14v7m-5-5 5 5 5-5',group.parts.length+uiText('件'),()=>{
       for(const t of group.parts)delete t.joinPrevious;
     });
   }
   if(id){
     const input=document.createElement('input');
-    input.className='speakerName';input.value=m.names[id];input.maxLength=32;
-    input.setAttribute('aria-label','話者名');
+    input.className='speakerName';input.value=displaySpeaker(m,id);input.maxLength=32;
+    input.setAttribute('aria-label',uiText('話者名'));
     inside.append(input);
-    const rename=button(inside,'sheet-item','名前を変更',()=>{
+    const rename=button(inside,'sheet-item',uiText('名前を変更'),()=>{
       if(!input.value.trim())return;
-      m.names[id]=input.value.trim();done();
+      m.names[id]=input.value.trim();
+      (m.renamedSpeakers??={})[id]=true;done();
     });
     input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)rename.click();};
   }
   for(const [key,name] of Object.entries(m.names)){
     const b=button(inside,'sheet-item assignSpeaker','',()=>assign(key));
-    b.textContent=(key===id?'✓　':'')+name;
+    b.textContent=(key===id?'✓　':'')+displaySpeaker(m,key);
   }
-  button(inside,'sheet-item','＋ 話者を追加',()=>{
+  button(inside,'sheet-item',uiText('＋ 話者を追加'),()=>{
     const key=crypto.randomUUID();
     m.names[key]='話者 '+(Object.keys(m.names).length+1);
     assign(key);
@@ -1365,17 +1407,19 @@ async function openMinutes(){
   const previous=noteView, view=previous==='body'?editor:$('meetingView'), top=view.scrollTop;
   if(!m.minutes){
     if(!ensureKey('google'))return;
-    tidying=true;notice=modelNote='';progressText='議事録を作成中…';render();
+    tidying=true;notice=modelNote='';progressText=uiText('議事録を作成中…');render();
     try{
-      const source=m.edited||!m.turns.length||m.pending.length?current.text:speakerText(m);
-      const result=await styleText(STYLES.find(s=>s.id==='minutes'),source);
+      const useBody=m.edited||!m.turns.length||m.pending.length;
+      const source=useBody?current.text:speakerText(m);
+      const speech=useBody?current.text:m.turns.map(t=>t.text).join('\n');
+      const result=await styleText(STYLES.find(s=>s.id==='minutes'),source,speech);
       m.minutes=result.text;persistNote();
-    }catch{notice='議事録を作成できませんでした。';}
+    }catch{notice=uiText('議事録を作成できませんでした。');}
     finally{tidying=false;progressText='';}
     if(!m.minutes){render();return;}
   }
   const back=$('backFromMinutes');
-  back.querySelector('span').textContent=previous==='body'?'本文':'話者別';
+  back.dataset.previous=previous;
   back.onclick=()=>{
     noteView=previous;render();view.scrollTop=top;
     $('tidyBtn').focus({preventScroll:true});
@@ -1441,15 +1485,15 @@ function drawMeeting(m){
     line('p',m.minutes).className='minutesText';
   }else{
     const count=new Set(m.turns.map(t=>t.speaker).filter(Boolean)).size;
-    if(m.edited)line('small','録音時の発言を表示しています。');
-    if(!m.turns.length)line('small',m.pending.length?'解析が終わると、ここに発言が並びます。':'発言がありません。');
-    else if(!count)line('small','話者を判別できませんでした。話者名をタップして指定できます。');
-    else if(m.people!=='auto'&&count!==Number(m.people))line('small','指定 '+m.people+'人　・　判定 '+count+'人');
+    if(m.edited)line('small',uiText('録音時の発言を表示しています。'));
+    if(!m.turns.length)line('small',m.pending.length?uiText('解析が終わると、ここに発言が並びます。'):uiText('発言がありません。'));
+    else if(!count)line('small',uiText('話者を判別できませんでした。話者名をタップして指定できます。'));
+    else if(m.people!=='auto'&&count!==Number(m.people))line('small',uiIsEnglish()?`Expected ${m.people} · Detected ${count}`:'指定 '+m.people+'人　・　判定 '+count+'人');
     const groups=speakerGroups(m);
     for(const g of groups){
       const article=line('article',''),head=line('div','',article);
       const b=button(head,'','',()=>changeSpeaker(m,groups,groups.indexOf(g)));
-      b.textContent=(m.names[g.speaker]||'話者不明')+' ⌄';
+      b.textContent=(displaySpeaker(m,g.speaker)||uiText('話者不明'))+' ⌄';
       b.setAttribute('aria-haspopup','dialog');
       const time=line('time','',head),wrap=line('p','',article);
       wrap.className='turnText';
@@ -1458,9 +1502,9 @@ function drawMeeting(m){
       field.spellcheck=false;
       function refresh(){
         const review=g.parts.some(t=>t.review);
-        b.setAttribute('aria-label',b.textContent+(review?'（要確認）':''));
-        time.textContent=(review?'要確認　':'')+groupTime(g);
-        field.setAttribute('aria-label',(m.names[g.speaker]||'話者不明')+' '+groupTime(g)+' の発言');
+        b.setAttribute('aria-label',b.textContent+(review?uiText('（要確認）'):''));
+        time.textContent=(review?uiText('要確認　'):'')+groupTime(g);
+        field.setAttribute('aria-label',(displaySpeaker(m,g.speaker)||uiText('話者不明'))+' '+groupTime(g)+uiText(' の発言'));
         wrap.dataset.value=field.value=groupText(g);
       }
       refresh();
@@ -1473,12 +1517,12 @@ function showMeeting(){
   const people=job?.people||selectedPeople();
   $('people').value=people;
   $('people').disabled=!canChangePeople();
-  $('peopleLabel').textContent=people==='auto'?'複数人':people+'人';
+  $('peopleLabel').textContent=people==='auto'?uiText('複数人'):uiIsEnglish()?(people==='1'?'Solo':people):people+'人';
   $('extraPerson').style.display=people==='1'?'none':'';
   const m=!job&&current?.meeting;
   if(!m)noteView='body';
   $('meetingTabs').hidden=!m||noteView==='minutes';
-  if(noteView==='minutes')$('state').textContent='議事録';
+  if(noteView==='minutes')$('state').textContent=uiText('議事録');
   for(const b of $('meetingTabs').children){
     b.setAttribute('aria-pressed',String(noteView===b.dataset.view));
     b.disabled=tidying;
@@ -1496,14 +1540,14 @@ function showMeeting(){
   if(take){
     const progress=clock(Math.floor(take.through/RATE))+' / '+clock(Math.ceil(take.samples/RATE));
     const expired=take.expires<=Date.now();
-    status.textContent=expired?'音声の保存期限が切れました。':(analysis?'話者を分けています　':analysisNotice||'話者分離が未完了です。')+progress;
-    if(expired)$('retrySpeakers').textContent='保存分を表示';
-    else $('retrySpeakers').textContent='再試行';
-    if(volatileAudio.has(take.id))status.textContent+='（この画面のみ）';
+    status.textContent=expired?uiText('音声の保存期限が切れました。'):(analysis?uiText('話者を分けています　'):analysisNotice||uiText('話者分離が未完了です。'))+progress;
+    if(expired)$('retrySpeakers').textContent=uiText('保存分を表示');
+    else $('retrySpeakers').textContent=uiText('再試行');
+    if(volatileAudio.has(take.id))status.textContent+=uiText('（この画面のみ）');
   }
   if(analysis){
     $('live').disabled=true;
-    $('startTitle').textContent='話者分離中…';
+    $('startTitle').textContent=uiText('話者分離中…');
   }
 }
 for(const b of $('meetingTabs').children)b.onclick=()=>{
@@ -1530,7 +1574,7 @@ engineSelect.onchange=()=>{
     notice='';
     els.setupErr.textContent='';
   }catch{
-    els.setupErr.textContent='録音後の文字起こしの設定を保存できませんでした。';
+    els.setupErr.textContent=uiText('録音後の文字起こしの設定を保存できませんでした。');
   }
   render();
 };
@@ -1559,17 +1603,23 @@ const diagnostics=(()=>{
   const time=s=>clock(Math.floor(s));
   const seconds=n=>(n/RATE).toFixed(1);
   const db=(power,n)=>!n?'—':power===0?'−∞':String(Math.round(10*Math.log10(power/n)));
-  const modeName=()=>{
-    if(lab)return '集音 自動  ·  ノイズ オフ  ·  1人  ·  比較用';
-    return '集音 自動  ·  フィルターなし  ·  '+(job.people==='auto'?'人数 自動':job.people+'人');
+  const modeName=people=>{
+    if(lab)return uiText('集音 自動  ·  ノイズ オフ  ·  1人  ·  比較用');
+    return uiText('集音 自動  ·  フィルターなし  ·  ')+(people==='auto'?uiText('人数 自動'):speakerCount(people));
   };
-  function event(name){
-    if(d&&!d.finished)d.events.push(time(elapsed())+'　'+name);
+  function event(key,value){
+    if(d&&!d.finished)d.events.push({at:time(elapsed()),key,value});
+  }
+  function eventLines(){
+    return d.events.map(({at,key,value})=>{
+      const text=key==='mode'?modeName(value):key==='gap'?uiText('入力間隔 ')+value+uiText('秒'):uiText(key);
+      return at+'　'+text;
+    });
   }
   function begin(id){
     d={start:performance.now(),id,live:id==='live',total:blank(),rows:[],recent:[],events:[],
-       lastReply:null,lastText:null,lastChange:null,lastMic:0,connections:0,setting:modeName()};
-    event(d.setting);
+       lastReply:null,lastText:null,lastChange:null,lastMic:0,connections:0,setting:job.people};
+    event('mode',d.setting);
   }
   function row(){
     const index=Math.max(0,Math.ceil(elapsed()/interval)-1);
@@ -1579,7 +1629,7 @@ const diagnostics=(()=>{
   function audio(input,output,n){
     if(!d)return;
     const t=elapsed();
-    if(t-d.lastMic>=2)event('入力間隔 '+(t-d.lastMic).toFixed(1)+'秒');
+    if(t-d.lastMic>=2)event('gap',(t-d.lastMic).toFixed(1));
     d.lastMic=t;
     const recent=blank();
     for(const r of [d.total,row(),recent]){
@@ -1633,8 +1683,8 @@ const diagnostics=(()=>{
   function refresh(){
     if(!d)return;
     row();
-    const setting=modeName();
-    if(d.setting!==setting){d.setting=setting;event(setting);}
+    const setting=job.people;
+    if(d.setting!==setting){d.setting=setting;event('mode',setting);}
     if(view&&sheet.open&&Math.floor(elapsed()*2)!==view.tick)renderReport();
   }
   function levelsOf(r){
@@ -1647,24 +1697,24 @@ const diagnostics=(()=>{
     return result;
   }
   function columns(){
-    return ['開始','入力',d.live?'送信前':'補正後',...(d.live?['送出','暫定','確定']:['収録'])];
+    return [uiText('開始'),uiText('入力'),d.live?uiText('送信前'):uiText('補正後'),...(d.live?[uiText('送出'),uiText('暫定'),uiText('確定')]:[uiText('収録')])];
   }
   function details(){
     const t=elapsed(),r=d.total;
-    const ago=at=>at===null?'未受信':Math.floor(t-at)+'秒前';
-    const lines=[['収録',seconds(r.n)+'秒']];
-    if(d.live)lines.push(['送出',seconds(r.sent)+'秒'],['最終応答',ago(d.lastReply)],
-      ['文字更新',ago(d.lastChange)],['暫定',r.interim+'回'],['確定',r.final+'回']);
+    const ago=at=>at===null?uiText('未受信'):Math.floor(t-at)+uiText('秒前');
+    const lines=[[uiText('収録'),seconds(r.n)+uiText('秒')]];
+    if(d.live)lines.push([uiText('送出'),seconds(r.sent)+uiText('秒')],[uiText('最終応答'),ago(d.lastReply)],
+      [uiText('文字更新'),ago(d.lastChange)],[uiText('暫定'),r.interim+uiText('回')],[uiText('確定'),r.final+uiText('回')]);
     return lines;
   }
   function report(){
     const [input,output]=levelsOf(d.total);
-    const lines=[label[d.id]+'　'+time(elapsed()),'平均 dBFS　入力 '+input+'　補正後 '+output,
+    const lines=[label[d.id]+'　'+time(elapsed()),uiText('平均 dBFS　入力 ')+input+uiText('　補正後 ')+output,
       ...details().map(pair=>pair.join(' '))];
-    if(d.live)lines.push('最終文字受信 '+(d.lastText===null?'なし':time(d.lastText)),
-      '応答 '+d.total.replies+'回　接続 '+d.connections+'回　送信待ち最大 '+d.total.queue+' B');
-    lines.push(...d.events,'30秒ごとの記録（dBFS・秒・回）',columns().join('\t'));
-    d.rows.forEach((r,i)=>lines.push(cells(r,i).join('\t')+(d.live?'　応答 '+r.replies+'　待ち最大 '+r.queue+' B':'')));
+    if(d.live)lines.push(uiText('最終文字受信 ')+(d.lastText===null?uiText('なし'):time(d.lastText)),
+      uiText('応答 ')+d.total.replies+uiText('回　接続 ')+d.connections+uiText('回　送信待ち最大 ')+d.total.queue+' B');
+    lines.push(...eventLines(),uiText('30秒ごとの記録（dBFS・秒・回）'),columns().join('\t'));
+    d.rows.forEach((r,i)=>lines.push(cells(r,i).join('\t')+(d.live?uiText('　応答 ')+r.replies+uiText('　待ち最大 ')+r.queue+' B':'')));
     return lines.join('\n');
   }
   function element(parent,tag,text='',cls=''){
@@ -1676,7 +1726,7 @@ const diagnostics=(()=>{
     if(!d||!sheet.open||!view||!inside.contains(view.root))return;
     const t=elapsed(),done=d.stopAt!=null;
     view.tick=Math.floor(t*2);
-    view.sub.textContent=label[d.id]+'　'+time(t)+'　'+(done?'録音全体':'直近の音量');
+    view.sub.textContent=label[d.id]+'　'+time(t)+'　'+(done?uiText('録音全体'):uiText('直近の音量'));
     const recent=blank();
     if(!done&&t-d.lastMic<1){
       for(const r of d.recent)for(const key of ['input','measured','output','n'])recent[key]+=r[key];
@@ -1685,10 +1735,10 @@ const diagnostics=(()=>{
     view.input.textContent=levels[0];
     view.output.textContent=levels[1];
     details().forEach((pair,i)=>view.values[i].textContent=pair[1]);
-    view.setting.textContent=d.setting;
-    const msg=t-d.lastMic>2?'マイク入力に中断あり':
-      d.live&&t-(d.lastText??0)>=15?'直近'+Math.floor(t-(d.lastText??0))+'秒間は文字の受信なし':
-      d.live&&t-(d.lastChange??0)>=15?'同じ暫定文を繰り返し受信':'';
+    view.setting.textContent=modeName(d.setting);
+    const msg=t-d.lastMic>2?uiText('マイク入力に中断あり'):
+      d.live&&t-(d.lastText??0)>=15?uiText('直近')+Math.floor(t-(d.lastText??0))+uiText('秒間は文字の受信なし'):
+      d.live&&t-(d.lastChange??0)>=15?uiText('同じ暫定文を繰り返し受信'):'';
     view.message.hidden=!msg;view.message.textContent=msg;
     // Append only new rows. Keep the history scroll position during updates.
     const body=view.body;
@@ -1700,26 +1750,26 @@ const diagnostics=(()=>{
       });
     }
     if(follow)body.parentElement.scrollTop=body.parentElement.scrollHeight;
-    view.events.textContent=d.events.join('\n');
+    view.events.textContent=eventLines().join('\n');
     view.events.hidden=d.events.length<2;
   }
   function open(){
     if(!d)return;
-    openSheet('録音診断');
+    openSheet(uiText('録音診断'));
     const root=element(inside,'div','','report');
     const head=element(root,'div','','reportHead');
     const sub=element(head,'small');
-    const copy=button(head,'','コピー',async()=>{
+    const copy=button(head,'',uiText('コピー'),async()=>{
       const ok=await copyWhenReady(Promise.resolve(report()),true);
-      copy.textContent=ok?'コピー済み':'コピー失敗';
-      setTimeout(()=>copy.textContent='コピー',1800);
+      copy.textContent=ok?uiText('コピー済み'):uiText('コピー失敗');
+      setTimeout(()=>copy.textContent=uiText('コピー'),1800);
     });
-    copy.setAttribute('aria-label','診断データをコピー');
+    copy.setAttribute('aria-label',uiText('診断データをコピー'));
     const pair=element(root,'div','','dbPair');
     function level(title){
       const box=element(pair,'div');element(box,'small',title+'  dBFS');return element(box,'strong');
     }
-    const input=level('入力'),output=level(d.live?'送信前':'補正後');
+    const input=level(uiText('入力')),output=level(d.live?uiText('送信前'):uiText('補正後'));
     const setting=element(root,'small','','reportSetting');
     const values=[];
     if(d.live){
@@ -1728,17 +1778,17 @@ const diagnostics=(()=>{
         const box=element(metrics,'div');element(box,'small',title);values.push(element(box,'b'));
       }
     }else{
-      const line=element(root,'div','収録　');values.push(element(line,'b'));
+      const line=element(root,'div',uiText('収録　'));values.push(element(line,'b'));
     }
     const message=element(root,'p','','reportMessage');
-    element(root,'h3','30秒ごとの記録');
+    element(root,'h3',uiText('30秒ごとの記録'));
     const table=element(root,'div','','reportTable');
     table.style.setProperty('--cols',columns().length);
     const header=element(table,'div','','reportLabels');
     columns().forEach(name=>element(header,'span',name));
     const body=element(table,'div','','reportRows');
     const events=element(root,'small','','reportEvents');
-    element(root,'small',d.live?'音量は dBFS、送出は端末が送った秒数です。暫定・確定は文字を受け取った回数です。':'音量は dBFS、収録は秒数です。','reportHelp');
+    element(root,'small',d.live?uiText('音量は dBFS、送出は端末が送った秒数です。暫定・確定は文字を受け取った回数です。'):uiText('音量は dBFS、収録は秒数です。'),'reportHelp');
     view={root,sub,input,output,values,message,body,setting,events};
     renderReport();
   }
@@ -1791,7 +1841,7 @@ function ensureKey(id) {
   if (keyFor(id)) return true;
   openSetup();
   showPage(id === 'groq' ? 'groq' : 'key');
-  els.setupErr.textContent = service[id] + ' の API キーを設定してください。';
+  els.setupErr.textContent = uiIsEnglish() ? `Set your API key for ${service[id]}.` : service[id] + ' の API キーを設定してください。';
   return false;
 }
 function readNotes() {
@@ -1824,10 +1874,10 @@ function persistNote() {
   try {
     localStorage.setItem(current.id,JSON.stringify(current));
     storageWarning='';
-  } catch { storageWarning='保存容量が不足しています。本文をコピーしてください。'; }
+  } catch { storageWarning=uiText('保存容量が不足しています。本文をコピーしてください。'); }
 }
 function leaveNote() {
-  if(storageWarning && !confirm('未保存の本文を閉じますか？'))return false;
+  if(storageWarning && !confirm(uiText('未保存の本文を閉じますか？')))return false;
   storageWarning='';return true;
 }
 
@@ -1885,7 +1935,7 @@ function render() {
   const needsSetup=locked&&!current;
   const waiting=!lab&&!job&&!current;
   $('recorder').classList.toggle('waiting',waiting);
-  $('state').textContent=running?'録音中':busy?'処理中':needsSetup?missing.map(keyName).join('・')+' キー未設定':'文字起こし';
+  $('state').textContent=running?uiText('録音中'):busy?uiText('処理中'):needsSetup?missing.map(keyName).join(uiIsEnglish()?' / ':'・')+uiText(' キー未設定'):uiText('文字起こし');
   $('provider').textContent=lab?label[id]:service[id];
   const timer=$('elapsed');
   if(waiting){
@@ -1907,9 +1957,9 @@ function render() {
   editor.readOnly=tidying;
   $('newNote').disabled=tidying;
   $('symbol').setAttribute('href',running?'#stop':retry?'#file':locked?'#apiKeyIcon':'#mic');
-  const action=running?'録音を停止':retry?'文字起こしを再試行':tidying?progressText:busy?job.progress:current?'録音を再開':'録音を開始';
-  $('startTitle').textContent=locked?keyName(missing[0])+' API キーを設定':action;
-  $('take').setAttribute('aria-label',locked?'API キー未設定':action);
+  const action=running?uiText('録音を停止'):retry?uiText('文字起こしを再試行'):tidying?progressText:busy?job.progress:current?uiText('録音を再開'):uiText('録音を開始');
+  $('startTitle').textContent=locked?(uiIsEnglish()?`Set ${keyName(missing[0])} key`:keyName(missing[0])+' API キーを設定'):action;
+  $('take').setAttribute('aria-label',locked?uiText('API キー未設定'):action);
   $('take').setAttribute('aria-disabled',String(locked||busy||retry));
   $('take').tabIndex=locked||busy||retry?-1:0;
   $('live').disabled=busy;
@@ -1920,11 +1970,11 @@ function render() {
     if(running){
       if(id==='groq'&&job.people!=='1')hint=speakerHint(id);
     }else if(current){
-      if(current.legacy)hint='編集・整形・追記は新しいノートに保存します。';
+      if(current.legacy)hint=uiText('編集・整形・追記は新しいノートに保存します。');
     }else if(waiting){
       if(id==='groq'&&selectedPeople()!=='1')hint=speakerHint(id);
-      else if(selectedPeople()!=='1')hint='停止後に話者ごとに分けます';
-      else hint=timing==='instant'?'話した言葉がここに表示されます':'停止後に文字起こしします';
+      else if(selectedPeople()!=='1')hint=uiText('停止後に話者ごとに分けます');
+      else hint=timing==='instant'?uiText('話した言葉がここに表示されます'):uiText('停止後に文字起こしします');
     }
   }
   $('hint').textContent=storageWarning||notice||hint;
@@ -2008,14 +2058,14 @@ function connectLive(part) {
     const active=job.phase==='recording' && job.parts.at(-1)===part && !part.ending;
     close();
     if(active && part.ready && job.reconnects++<MAX_RETRY) {
-      notice='Live に再接続しています。';
+      notice=uiText('Live に再接続しています。');
       addPart('live');
       render();
     } else if(active) {
-      notice='Live の接続が切れました。受信済みの文字を残して停止しました。';
+      notice=uiText('Live の接続が切れました。受信済みの文字を残して停止しました。');
       stop();
     } else if(!part.text) {
-      notice='Live の一部を受信できませんでした。';
+      notice=uiText('Live の一部を受信できませんでした。');
     }
   }
   function finish() {
@@ -2060,7 +2110,7 @@ function connectLive(part) {
       clearTimeout(part.timeout);
       part.ready=true;
       part.since=Date.now();
-      if(notice==='Live に再接続しています。'){notice='';render();}
+      if(notice===uiText('Live に再接続しています。')){notice='';render();}
       for(const b of part.buffers)sendAudio(ws,b);
       part.buffers=[];
       if(part.ending)finish();
@@ -2130,11 +2180,11 @@ async function start() {
   const id=provider(timing);
   if(!readyForCapture(id))return;
   const token=++attempt;
-  prepare(id,'マイクを準備中…');
+  prepare(id,uiText('マイクを準備中…'));
   try {
     await connectMicrophone(token,capture,()=>{
       diagnostics.event('マイク中断');
-      notice='マイクの入力が中断されました。';
+      notice=uiText('マイクの入力が中断されました。');
       stop();
     },!!lab);
     if(token!==attempt)return;
@@ -2157,7 +2207,7 @@ async function start() {
   } catch(e) {
     if(token!==attempt)return;
     ++attempt;cleanupAudio();releaseScreen();job=null;
-    notice=e.name==='NotAllowedError'?'マイクの使用を許可してください。':'録音を開始できません。マイクとブラウザの設定を確認してください。';
+    notice=e.name==='NotAllowedError'?uiText('マイクの使用を許可してください。'):uiText('録音を開始できません。マイクとブラウザの設定を確認してください。');
     render();
   }
 }
@@ -2165,7 +2215,7 @@ async function stop() {
   if(!job||!['starting','recording'].includes(job.phase))return;
   diagnostics.stop();
   ++attempt;clearInterval(job.timer);
-  job.phase='finishing';job.progress='文字を確定中…';
+  job.phase='finishing';job.progress=uiText('文字を確定中…');
   if(!job.meeting)job.blocks=[];
   cleanupAudio();render();
   await Promise.all(job.parts.map(p=>p.end?.()));
@@ -2182,7 +2232,7 @@ function audioBlob(p) {
   return p.audio;
 }
 async function processRecording() {
-  job.phase='processing';job.progress='文字起こし中…';
+  job.phase='processing';job.progress=uiText('文字起こし中…');
   keepScreen();render();
   try {
     // Google batch transcription can return both words and speaker times.
@@ -2194,7 +2244,7 @@ async function processRecording() {
       const audio=audioBlob(p), total=audio.size/2;
       while(p.offset<total) {
         job.provider=p.id;
-        job.progress='文字起こし中　'+clock(Math.floor(p.offset/RATE))+' / '+clock(Math.ceil(total/RATE));
+        job.progress=uiText('文字起こし中　')+clock(Math.floor(p.offset/RATE))+' / '+clock(Math.ceil(total/RATE));
         render();
         const block=new Int16Array(await audio.slice(p.offset*2,(p.offset+RATE*60)*2).arrayBuffer());
         const end=p.offset+block.length<total ? RATE*48+MeetingAI.whisperCut(block.subarray(RATE*48)) : block.length;
@@ -2218,7 +2268,7 @@ async function processRecording() {
     if(recordings.length && recordings.every(p=>!p.text)){
       for(const p of recordings)p.offset=0;
       job.phase='retry';releaseScreen();
-      notice='録音から文字を認識できませんでした。音声を保存できます。';
+      notice=uiText('録音から文字を認識できませんでした。音声を保存できます。');
       render();return;
     }
     await complete(true);
@@ -2226,18 +2276,18 @@ async function processRecording() {
     if(!job)throw err;
     job.phase='retry';releaseScreen();
     const limit=err.status===429||err.message?.includes('(429)');
-    notice=(limit?'利用上限に達しました。':'文字起こしに失敗しました。')+'この画面で未処理の区間から再試行できます。';
+    notice=(limit?uiText('利用上限に達しました。'):uiText('文字起こしに失敗しました。'))+uiText('この画面で未処理の区間から再試行できます。');
     render();
   }
 }
 async function complete(success=false) {
   const separate=success&&job.meeting&&job.samples;
   if(separate){
-    job.progress='話者分離を準備中…';render();
+    job.progress=uiText('話者分離を準備中…');render();
     undoText=null;discardUndoAudio();
     await storeTake();
   }else{
-    if(!content()||content()===job.previous?.text)notice ||= '文字を認識できませんでした。';
+    if(!content()||content()===job.previous?.text)notice ||= uiText('文字を認識できませんでした。');
     saveNote();
   }
   releaseScreen();job=null;render();
@@ -2246,14 +2296,14 @@ async function complete(success=false) {
 const recovery=document.createElement('div');
 recovery.id='recovery';recovery.className='tools';
 $('live').before(recovery);
-button(recovery,'','音声を保存',async()=>{
+button(recovery,'',uiText('音声を保存'),async()=>{
   const blocks=job.parts.filter(p=>p.id!=='live').map(audioBlob);
   const pcm=new Int16Array(await new Blob(blocks).arrayBuffer());
   await shareFile(new File([MeetingAI.wavBlob(pcm)],'録音_'+stamp(true)+'.wav',{type:'audio/wav'}));
 });
-button(recovery,'remove','中止',()=>{
-  if(!confirm('再試行を中止し、未処理の音声を破棄しますか？'))return;
-  notice='文字起こしを中止しました。';complete();
+button(recovery,'remove',uiText('中止'),()=>{
+  if(!confirm(uiText('再試行を中止し、未処理の音声を破棄しますか？')))return;
+  notice=uiText('文字起こしを中止しました。');complete();
 });
 $('live').onclick=()=>{
   if(!job)start();
@@ -2274,14 +2324,15 @@ $('audioFile').onchange=()=>{
   if(!file||job||current||timing!=='record')return;
   const id=provider(timing);
   if(!readyForCapture(id))return;
-  openSheet('音声を読み込む');
+  openSheet(uiText('音声を読み込む'));
   info(file.name);
-  info(service[id]+(selectedPeople()!=='1'&&id==='groq'?' と Google（話者分離）':'')+' に音声を送信します。');
+  const destination=service[id]+(selectedPeople()!=='1'&&id==='groq'?uiText(' と Google（話者分離）'):'');
+  info(uiIsEnglish()?`Audio will be sent to ${destination}.`:destination+' に音声を送信します。');
   const tools=document.createElement('div');tools.className='tools';inside.append(tools);
-  button(tools,'',icon('file')+'文字起こしを開始',async()=>{
+  button(tools,'',icon('file')+uiText('文字起こしを開始'),async()=>{
     sheet.close();
     if(job||current||timing!=='record'||id!==provider(timing)||!readyForCapture(id))return;
-    prepare(id,'音声を読み込み中…');
+    prepare(id,uiText('音声を読み込み中…'));
     try {
       const decoder=new OfflineAudioContext(1,1,RATE);
       const decoded=await decoder.decodeAudioData(await file.arrayBuffer());
@@ -2300,7 +2351,7 @@ $('audioFile').onchange=()=>{
       }
       job.seconds=Math.round(decoded.duration);
     } catch {
-      notice='音声を読み込めません。ファイル形式と空きメモリを確認してください。';
+      notice=uiText('音声を読み込めません。ファイル形式と空きメモリを確認してください。');
       releaseScreen();job=null;render();return;
     }
     processRecording();
@@ -2322,7 +2373,7 @@ render();
         await action(event);
       } catch (error) {
         if (error.name !== 'AbortError')
-          setStatus('操作に失敗しました。空き容量や通信状態を確認してください。', true);
+          setStatus(uiText('操作に失敗しました。空き容量や通信状態を確認してください。'), true);
       }
     };
   }
@@ -2376,14 +2427,14 @@ render();
     h.id = 'panelTitle';
     if (back) {
       const previous = withIcon(button('', back), 'back');
-      previous.setAttribute('aria-label', '戻る');
+      previous.setAttribute('aria-label', uiText('戻る'));
       head.append(previous);
     }
     const close = withIcon(
       button('', () => panel.close(), 'panelClose'),
       'close',
     );
-    close.setAttribute('aria-label', '閉じる');
+    close.setAttribute('aria-label', uiText('閉じる'));
     head.append(h, close);
     panel.className = drawer ? 'drawer' : '';
     panel.replaceChildren(head);
@@ -2437,11 +2488,11 @@ render();
     panel.append(
       f,
       button(
-        '保存',
+        uiText('保存'),
         async () => {
           const v = f.value.trim();
           if (!v || (await apply(v)) === false) {
-            f.setCustomValidity('別の名前または本文を入力してください');
+            f.setCustomValidity(uiText('別の名前または本文を入力してください'));
             f.reportValidity();
             return;
           }
@@ -2457,15 +2508,15 @@ render();
   function noteDate(timestamp) {
     const d = new Date(timestamp),
       today = new Date();
-    if (d.toDateString() === today.toDateString()) return '今日';
+    if (d.toDateString() === today.toDateString()) return uiText('今日');
     today.setDate(today.getDate() - 1);
-    if (d.toDateString() === today.toDateString()) return '昨日';
-    return d.toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' });
+    if (d.toDateString() === today.toDateString()) return uiText('昨日');
+    return d.toLocaleDateString(uiIsEnglish()?'en-US':'ja-JP', { year: 'numeric', month: 'long', day: 'numeric' });
   }
   function noteInfo(note) {
-    if(note.draft)return '編集すると新しいノートに保存';
+    if(note.draft)return uiText('編集すると新しいノートに保存');
     const parts = [
-      new Date(note.createdAt).toLocaleTimeString('ja-JP', {
+      new Date(note.createdAt).toLocaleTimeString(uiIsEnglish()?'en-US':'ja-JP', {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
@@ -2473,9 +2524,9 @@ render();
     ];
     const seconds = Math.floor(note.samples / rate);
     if (note.samples)
-      parts.push(seconds >= 60 ? Math.floor(seconds / 60) + '分' : Math.max(1, seconds) + '秒');
-    if (note.kind !== 'solo') parts.push(note.speakerCount ? note.speakerCount + '人' : '会議');
-    if (note.status !== 'finished') parts.push('未終了');
+      parts.push(seconds >= 60 ? Math.floor(seconds / 60) + uiText('分') : Math.max(1, seconds) + uiText('秒'));
+    if (note.kind !== 'solo') parts.push(note.speakerCount ? speakerCount(note.speakerCount) : uiText('会議'));
+    if (note.status !== 'finished') parts.push(uiText('未終了'));
     return parts.join('　');
   }
   function noteRow(note) {
@@ -2496,9 +2547,9 @@ render();
     open.append(el('span', note.title), el('small', noteInfo(note)));
     if (note.id === current?.id) open.setAttribute('aria-current', 'true');
     const more = button('•••', () => editNote(note), 'noteOptions');
-    more.setAttribute('aria-label', note.title + ' の操作');
+    more.setAttribute('aria-label', note.title + uiText(' の操作'));
     const remove = withIcon(button('', () => deleteNote(note), 'noteDelete'), 'trash');
-    remove.setAttribute('aria-label', '削除');
+    remove.setAttribute('aria-label', uiText('削除'));
     remove.inert = true;
     face.append(open, more);
     row.append(remove, face);
@@ -2528,14 +2579,14 @@ render();
   }
 
   paths.document='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v5a1 1 0 0 0 1 1h5M8 12h8m-8 4h5';
-  const titleFrom=text=>Array.from(text.trim().split(/\r?\n/)[0]).slice(0,32).join('')||'無題';
+  const titleFrom=text=>Array.from(text.trim().split(/\r?\n/)[0]).slice(0,32).join('')||uiText('無題');
   // The previous release stored just one draft, without a timestamp.
   const oldDraft=()=>localStorage.getItem(TEXT_STORE) ??
     (localStorage.getItem('s2t_preview_text') || localStorage.getItem('s2t_text') || '');
   async function showNotes(){
     if(job||tidying)return;
-    modal('ノート',true);
-    option('＋ 新規ノート',()=>$('newNote').click(),'newNote');
+    modal(uiText('ノート'),true);
+    option(uiText('＋ 新規ノート'),()=>$('newNote').click(),'newNote');
     const marker=panel.firstChild;
     const notes=readNotes().map(n=>({...n,createdAt:n.date,kind:n.meeting?'meeting':'solo',status:'finished',speakerCount:n.meeting?new Set(n.meeting.turns.map(t=>t.speaker).filter(Boolean)).size:0,
       title:n.title||titleFrom(n.text),samples:n.seconds*rate}));
@@ -2543,7 +2594,7 @@ render();
       const older=await MeetingStore.notes();
       notes.push(...older.map(n=>({...n,legacy:true})));
     } catch {
-      if(panel.firstChild===marker)panel.append(el('p','以前のノートを読み込めませんでした。'));
+      if(panel.firstChild===marker)panel.append(el('p',uiText('以前のノートを読み込めませんでした。')));
     }
     if(!panel.open||panel.firstChild!==marker)return;
     let previous;
@@ -2554,10 +2605,10 @@ render();
       panel.append(noteRow(note));
     }
     if(oldDraft().trim()){
-      panel.append(el('h3','旧版','noteDate'));
+      panel.append(el('h3',uiText('旧版'),'noteDate'));
       panel.append(noteRow({id:TEXT_STORE,draft:true,legacy:true,kind:'solo',
-        title:localStorage.getItem(HOME+'draftTitle')||'旧版の下書き'}));
-    }else if(!notes.length)panel.append(el('p','ノートはまだありません。'));
+        title:localStorage.getItem(HOME+'draftTitle')||uiText('旧版の下書き')}));
+    }else if(!notes.length)panel.append(el('p',uiText('ノートはまだありません。')));
     panel.scrollTop=0;
   }
   async function openNote(note){
@@ -2574,10 +2625,10 @@ render();
         const who=data.names?.[t.speaker]||t.speaker||'話者不明';
         return [t.start==null?'':clock(Math.floor(t.start/rate)),who,t.review?'要確認':''].filter(Boolean).join('　')+'\n'+t.text;
       }).join('\n\n');
-      if(!text){setStatus('このノートにはまだ本文がありません。');return;}
+      if(!text){setStatus(uiText('このノートにはまだ本文がありません。'));return;}
       opened={id:note.id,legacy:true,text,seconds:Math.floor(note.samples/rate),title:note.title,date:note.createdAt};
     }else opened=JSON.parse(localStorage.getItem(note.id));
-    if(!opened){setStatus('このノートは削除されました。');return;}
+    if(!opened){setStatus(uiText('このノートは削除されました。'));return;}
     resetView();current=opened;undoText=null;notice='';render();$('editor').scrollTop=0;
   }
   async function changeNote(note,title){
@@ -2610,19 +2661,19 @@ render();
       }
     };
     if(note.legacy && note.kind!=='solo'){
-      if(!navigator.locks){setStatus('この端末では旧会議の変更ができません。');return;}
+      if(!navigator.locks){setStatus(uiText('この端末では旧会議の変更ができません。'));return;}
       await navigator.locks.request('s2t-'+note.id,{ifAvailable:true},async lock=>{
         if(lock)await update();
-        else setStatus('別のタブで開いている会議です。');
+        else setStatus(uiText('別のタブで開いている会議です。'));
       });
     }else await update();
     await showNotes();
   }
   function editNote(note){
-    modal('ノートの操作',false,showNotes);
+    modal(uiText('ノートの操作'),false,showNotes);
     panel.append(el('p',note.title));
-    menuItem('edit','名前を変更',()=>ask('ノート名',note.title,title=>changeNote(note,title)));
-    panel.append(withIcon(button('削除',()=>deleteNote(note),'menuItem danger'),'trash'));
+    menuItem('edit',uiText('名前を変更'),()=>ask(uiText('ノート名'),note.title,title=>changeNote(note,title)));
+    panel.append(withIcon(button(uiText('削除'),()=>deleteNote(note),'menuItem danger'),'trash'));
   }
   function deleteNote(note){
     // Keep the destructive action separate from the swipe and menu triggers.
@@ -2632,25 +2683,25 @@ render();
     const badge=el('span',null,'noteBadge');
     badge.append(icon(meeting?'waveform':'document'));
     const summary=el('div');
-    const title=el('h2',note.title||'無題');
+    const title=el('h2',note.title||uiText('無題'));
     title.id='panelTitle';
-    title.setAttribute('aria-label','ノートを削除しますか？ '+title.textContent);
-    const date=new Date(note.createdAt).toLocaleDateString('ja-JP');
-    summary.append(title,el('small',note.draft?'旧版の下書き':date+'　'+noteInfo(note)));
+    title.setAttribute('aria-label',uiText('ノートを削除しますか？ ')+title.textContent);
+    const date=new Date(note.createdAt).toLocaleDateString(uiIsEnglish()?'en-US':'ja-JP');
+    summary.append(title,el('small',note.draft?uiText('旧版の下書き'):date+'　'+noteInfo(note)));
     target.append(badge,summary);
 
     const actions=el('div',null,'deleteActions');
     const cancel=withIcon(button('',showNotes,'cancelDelete'),'close');
-    cancel.setAttribute('aria-label','キャンセル');
-    cancel.title='キャンセル';
+    cancel.setAttribute('aria-label',uiText('キャンセル'));
+    cancel.title=uiText('キャンセル');
     const remove=withIcon(button('',async()=>{
       remove.disabled=true;
       panel.close();
       await changeNote(note,null);
     },'danger'),'trash');
-    remove.setAttribute('aria-label','削除する');
-    remove.title='削除する';
-    const detail=el('span',(note.legacy?'旧版の':'')+(meeting?'音声・発言録・議事録':'本文')+'を削除します。元に戻せません。');
+    remove.setAttribute('aria-label',uiText('削除する'));
+    remove.title=uiText('削除する');
+    const detail=el('span',uiIsEnglish()?'This permanently deletes the '+(meeting?'audio, transcript and minutes.':'text.'):(note.legacy?'旧版の':'')+(meeting?'音声・発言録・議事録':'本文')+'を削除します。元に戻せません。');
     detail.id='deleteDetail';
     detail.hidden=true;
     remove.setAttribute('aria-describedby',detail.id);
@@ -2679,3 +2730,27 @@ area.onclick=e=>{
   $('live').click();
 };
 area.onkeydown=e=>{if(area.hidden || area.getAttribute("aria-disabled")==="true")return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)$('live').click()}};
+
+for(const button of $('languages').children)button.onclick=()=>{
+  if(button.lang===uiLanguage)return;
+  const relabel=message=>{
+    if(button.lang==='en')return uiEnglish[message]??message;
+    return Object.keys(uiEnglish).find(key=>uiEnglish[key]===message)??message;
+  };
+  if(notice)notice=relabel(notice);
+  if(analysisNotice)analysisNotice=relabel(analysisNotice);
+  if(storageWarning)storageWarning=relabel(storageWarning);
+  applyDisplayLanguage(button.lang);
+  els.setupErr.textContent=els.setupMsg.textContent='';
+  try{localStorage.setItem(uiKey,uiLanguage);}
+  catch{els.setupErr.textContent=uiText('表示言語の設定を保存できませんでした。');}
+  $('setupTitle').textContent=uiText('設定');
+  updateOverview();
+  showDictCount();
+  fillModelSelects(selectedModels());
+  clearTimeout(copiedTimer);
+  $('copyNow').innerHTML=icon('copy')+uiText('コピー');
+  recovery.children[0].textContent=uiText('音声を保存');
+  recovery.children[1].textContent=uiText('中止');
+  render();
+};

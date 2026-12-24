@@ -5,18 +5,19 @@
 - **Live** shows the transcript as you speak.
 - **Record** transcribes recordings and imported audio files.
 - **Speaker view** labels speakers and lets you edit or merge turns.
-- **Formatting** cleans up the transcript or creates meeting minutes.
+- **Format** cleans up text or creates minutes in the original language.
 - **Share** lets you transfer a .txt file with speaker names and timestamps.
+- **Settings → Display language** switches the interface between English and Japanese.
 
 <p>
-  <a href="docs/live.png"><img src="docs/live.png" width="29%" alt="Live transcription in progress"></a>
+  <a href="docs/live-en.png"><img src="docs/live-en.png" width="29%" alt="Live mode ready to record"></a>
   &nbsp;
-  <a href="docs/speakers.png"><img src="docs/speakers.png" width="29%" alt="Transcript grouped by speaker with timestamps"></a>
+  <a href="docs/speakers-en.png"><img src="docs/speakers-en.png" width="29%" alt="Transcript grouped by speaker with timestamps"></a>
   &nbsp;
-  <a href="docs/share.png"><img src="docs/share.png" width="29%" alt="Menu for sharing or saving a text file"></a>
+  <a href="docs/share-en.png"><img src="docs/share-en.png" width="29%" alt="Menu for sharing or saving a text file"></a>
 </p>
 
-Live transcription, speaker view, and sharing in the Japanese interface. Sample dialogue shown.
+Live mode, speaker view, and sharing. The English dialogue is sample text. Speech recognition is Japanese only.
 
 ## Quick start
 
