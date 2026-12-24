@@ -1034,7 +1034,7 @@ body.running dialog::backdrop{border:var(--recording-frame)}
 <script src="../meeting-ai.js?v=56"></script>
 <script>
 'use strict';
-const VERSION = "80";
+const VERSION = "81";
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
 }
@@ -2285,21 +2285,68 @@ async function analyseSpeakers(){
 }
 $('retrySpeakers').onclick=()=>{if(current.meeting.pending[0].expires<=Date.now()||ensureKey('google'))analyseSpeakers();};
 
+// Keep original timestamps and text intact. Only the boundaries selected by
+// the user disappear from the speaker view and its text export.
+function speakerGroups(m){
+  const groups=[];
+  for(const turn of m.turns){
+    let group=groups.at(-1);
+    if(!turn.joinPrevious||!turn.speaker||group?.speaker!==turn.speaker){
+      group={speaker:turn.speaker,start:turn.start,parts:[]};
+      groups.push(group);
+    }
+    group.parts.push(turn);
+  }
+  return groups;
+}
+const groupTime=g=>clock(Math.floor(g.start/RATE));
+const groupText=g=>g.parts.map(t=>t.text).join('\n');
 function speakerText(m){
-  return m.turns.map(t=>clock(Math.floor(t.start/RATE))+'　'+(m.names[t.speaker]||'話者不明')+'\n'+t.text).join('\n\n');
+  return speakerGroups(m).map(g=>groupTime(g)+'　'+(m.names[g.speaker]||'話者不明')+'\n'+groupText(g)).join('\n\n');
 }
 function activeText(){
   const m=current?.meeting;
   if(!m||noteView==='body')return current?.text||'';
   return noteView==='minutes'?m.minutes||'':speakerText(m);
 }
-function changeSpeaker(m,t){
-  openSheet('この発言の話者');
-  function done(){
-    delete m.minutes;
+function changeSpeaker(m,groups,index){
+  const group=groups[index], id=group.speaker;
+  openSheet('発言の編集　'+groupTime(group));
+  function save(){
     persistNote();sheet.close();render();
   }
-  const id=t.speaker;
+  function done(){
+    delete m.minutes;
+    save();
+  }
+  function assign(key){
+    for(const t of group.parts){t.speaker=key;t.review=false;}
+    done();
+  }
+  function boundaryButton(label,path,detail,apply){
+    const b=button(inside,'sheet-item turnBoundary',
+      '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg><span></span><small></small>',()=>{
+        apply();save();
+      });
+    b.querySelector('span').textContent=label;
+    b.querySelector('small').textContent=detail;
+  }
+  const prev=groups[index-1],next=groups[index+1];
+  if(id&&prev?.speaker===id){
+    boundaryButton('前の発言とまとめる','M5 3h14M12 21V7m-6 6 6-6 6 6',groupTime(prev),()=>{
+      group.parts[0].joinPrevious=true;
+    });
+  }
+  if(id&&next?.speaker===id){
+    boundaryButton('次の発言とまとめる','M5 21h14M12 3v14m-6-6 6 6 6-6',groupTime(next),()=>{
+      next.parts[0].joinPrevious=true;
+    });
+  }
+  if(group.parts.length>1){
+    boundaryButton('元の発言に分ける','M12 10V3m-5 5 5-5 5 5M12 14v7m-5-5 5 5 5-5',group.parts.length+'件',()=>{
+      for(const t of group.parts)delete t.joinPrevious;
+    });
+  }
   if(id){
     const input=document.createElement('input');
     input.className='speakerName';input.value=m.names[id];input.maxLength=32;
@@ -2312,13 +2359,13 @@ function changeSpeaker(m,t){
     input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)rename.click();};
   }
   for(const [key,name] of Object.entries(m.names)){
-    const b=button(inside,'sheet-item assignSpeaker','',()=>{t.speaker=key;t.review=false;done();});
+    const b=button(inside,'sheet-item assignSpeaker','',()=>assign(key));
     b.textContent=(key===id?'✓　':'')+name;
   }
   button(inside,'sheet-item','＋ 話者を追加',()=>{
     const key=crypto.randomUUID();
     m.names[key]='話者 '+(Object.keys(m.names).length+1);
-    t.speaker=key;t.review=false;done();
+    assign(key);
   });
 }
 async function openMinutes(){
@@ -2359,13 +2406,16 @@ function drawMeeting(m){
     if(!m.turns.length)line('small',m.pending.length?'解析が終わると、ここに発言が並びます。':'発言がありません。');
     else if(!count)line('small','話者を判別できませんでした。話者名をタップして指定できます。');
     else if(m.people!=='auto'&&count!==Number(m.people))line('small','指定 '+m.people+'人　・　判定 '+count+'人');
-    for(const t of m.turns){
+    const groups=speakerGroups(m);
+    for(const [index,g] of groups.entries()){
       const article=line('article',''),head=line('div','',article);
-      const b=button(head,'','',()=>changeSpeaker(m,t));
-      b.textContent=(m.names[t.speaker]||'話者不明')+' ⌄';
-      if(t.review)b.setAttribute('aria-label',b.textContent+'（要確認）');
-      line('time',(t.review?'要確認　':'')+clock(Math.floor(t.start/RATE)),head);
-      line('p',t.text,article);
+      const b=button(head,'','',()=>changeSpeaker(m,groups,index));
+      const review=g.parts.some(t=>t.review);
+      b.textContent=(m.names[g.speaker]||'話者不明')+' ⌄';
+      b.setAttribute('aria-haspopup','dialog');
+      if(review)b.setAttribute('aria-label',b.textContent+'（要確認）');
+      line('time',(review?'要確認　':'')+groupTime(g),head);
+      line('p',groupText(g),article);
     }
   }
   box.scrollTop=scroll;
@@ -2677,7 +2727,7 @@ const lab=params.get('compare')==='1'?(()=>{
   const exit=button(head.parentNode,'','戻る',()=>{
     if(job||session||clips.length&&!confirm('テスト音声と比較結果を消して戻りますか？'))return;
     erase();
-    location.replace(location.pathname+'?v=80');
+    location.replace(location.pathname+'?v=81');
   });
   head.before(exit);exit.id='labExit';
   const choices=document.querySelector('.captureOptions');
