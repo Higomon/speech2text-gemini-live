@@ -575,63 +575,60 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
   padding-top:max(12px,env(safe-area-inset-top));
   padding-bottom:max(22px,env(safe-area-inset-bottom))
 }
-.studio h1{font-size:20px;letter-spacing:-.045em;font-weight:680}
-.studio .nav{width:44px;height:44px;border-radius:50%;background:var(--control)}
-.studio .nav svg{width:23px;height:23px;stroke-width:1.7}
-.studio .modeBar{max-width:520px;gap:12px}
-.studio .modes,.studio .people{border:none;background:var(--control);border-radius:99px}
-.studio .modes{padding:4px;align-items:stretch}
-.studio .modes button{border-radius:99px;color:var(--sub);font-size:16px;gap:7px}
-.studio .modes svg{width:20px;height:20px;stroke-width:2.3}
-.studio .modes button[aria-pressed=true]{
-  color:var(--blue);background:var(--selected);box-shadow:0 1px 4px #151a311f,0 0 0 .5px #17182c08
+.studio .appTitle{min-width:0;text-align:center}
+.studio h1{font-size:18px;letter-spacing:-.035em;font-weight:600}
+.studio #provider{display:block;font-size:13px;margin:2px 0 0;letter-spacing:-.01em}
+.studio .nav{width:44px;height:44px}
+.studio #all{margin-left:-9px}
+.studio #openSetup{margin-right:-9px}
+.studio .nav svg{width:23px;height:23px;stroke-width:1.6}
+.studio .modeBar{max-width:500px;gap:16px}
+.studio .modes{border-radius:13px;background:var(--control);padding:3px}
+.studio .modes button{border-radius:10px;color:var(--sub);font-size:16px;font-weight:500}
+.studio .modes button[aria-pressed=true],.studio #recordMode[aria-pressed=true]{
+  color:var(--blue);font-weight:600;background:var(--selected)
 }
-.studio #recordMode[aria-pressed=true]{background:var(--selected);color:var(--teal)}
+.studio #recordMode[aria-pressed=true]{color:var(--teal)}
 .studio .modes button::before{content:none}
-.studio .people{width:104px;color:var(--ink);font-weight:550}
+.studio .people{width:88px;background:none;border:none;color:var(--ink);font-weight:500}
 .studio .people svg:last-of-type{color:var(--sub);width:11px}
 .studio .people:has(:disabled){color:var(--sub)}
-.studio #recorder{
-  --pad:2px;--action:var(--live);--waveStart:#1bc5ff;--waveCore:#006fff;--waveEnd:#6357ee;
-  background:none;border:none;border-radius:0;min-height:0
-}
-.studio #recorder[data-mode=record]{
-  --action:var(--record);--waveStart:#24dcaa;--waveCore:#00a384;--waveEnd:#0087aa
-}
+.studio #recorder{--pad:2px;--action:var(--live);background:none;border:none;border-radius:0;min-height:0}
+.studio #recorder[data-mode=record]{--action:var(--record)}
 .studio #recorder.waiting{grid-template-rows:minmax(0,1fr) auto auto}
 .waiting .status{grid-row:2;justify-content:center;border:0;margin:0;height:auto;gap:12px}
 .waiting .status h2{display:none}
 .waiting #reportBtn{margin:0}
 .waiting #fileMode{font-size:16px;font-weight:550;gap:8px}
 .waiting #fileMode svg{width:21px;height:21px}
-.waiting #take{
-  grid-row:1;display:flex;flex-direction:column;align-items:center;
-  text-align:center;white-space:normal;line-height:1.5;padding:12px 0
-}
-#welcome{flex:none;margin:auto auto 0;width:100%}
-#welcome svg{width:min(88%,390px);height:auto;max-height:21dvh;display:block;margin:0 auto clamp(18px,4dvh,36px)}
-#welcomeTitle{display:block;font-size:clamp(21px,5.75vw,30px);font-weight:680;line-height:1.4;letter-spacing:-.04em;text-wrap:balance}
-#welcomeService{display:block;font-size:16px;line-height:1.5;margin-top:6px;color:var(--sub);letter-spacing:-.015em}
-.waiting #take::after{content:"";margin-bottom:auto}
-.waiting #hint{max-width:24em;font-size:14px;margin-top:12px}
+.waiting #take{grid-row:1;line-height:1.75}
+.waiting #hint{font-size:16px;color:var(--sub)}
 .studio #hint[data-error=true]{color:var(--red)}
 .studio #live{
-  width:min(100%,460px);justify-self:center;background:var(--action);color:#fff;
-  min-height:60px;gap:9px;border-radius:100px;font-weight:600;font-size:18px;
+  width:min(100%,400px);justify-self:center;background:var(--action);color:#fff;
+  min-height:54px;gap:8px;border-radius:15px;font-weight:600;font-size:17px;
   margin:12px 0 2px;padding:8px 15px;line-height:1.35;outline-offset:-5px;outline-color:#fff
 }
 .studio #live::before{content:none}
-.studio #live:active{transform:scale(.985)}
+.studio #live svg{width:21px;height:21px}
+.studio.running #live svg{width:15px;height:15px}
 .studio.running #live{background:var(--stop)}
 .studio #live:disabled{opacity:.7}
+.studio #recorder:has(#editorBox:not([hidden])) #live{background:var(--control);color:var(--blue);outline-color:var(--blue)}
+.studio #recorder[data-mode=record]:has(#editorBox:not([hidden])) #live{color:var(--teal)}
 .studio #recorder:not(.waiting) .status{height:52px;border-bottom:.5px solid var(--line)}
+.studio.running #recorder[data-mode=instant]{grid-template-rows:minmax(0,1fr) auto auto}
+.studio.running #recorder[data-mode=instant] #take{grid-row:1}
+.studio.running #recorder[data-mode=instant] .status{
+  grid-row:2;border:0;width:min(100%,400px);justify-self:center;height:44px
+}
 .studio #elapsed{font-size:17px;font-weight:550;letter-spacing:-.02em;color:var(--ink)}
 .studio #editor,.studio #recorder:not(.waiting) #take{line-height:1.75}
 .studio #postActions{margin:8px auto 0;padding:0;width:min(100%,460px);gap:3px}
 .studio #postActions button{border:0;border-radius:12px;min-height:46px;font-size:15px;font-weight:500}
 .studio #postActions svg{width:20px;height:20px}
-.studio #meetingTabs{border-radius:22px;background:var(--control)}
-.studio #meetingTabs button{border-radius:20px}
+.studio #meetingTabs{border-radius:13px;background:var(--control)}
+.studio #meetingTabs button{border-radius:10px;box-shadow:none}
 .studio #meetingTabs [aria-pressed=true]{background:var(--selected)}
 .studio .nav:active,.studio .people:active{opacity:.65}
 .studio .people:focus-within{outline-offset:2px}
@@ -658,16 +655,14 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 }
 @media(min-width:720px) and (min-height:600px){
   .studio .frame{padding-top:max(21px,env(safe-area-inset-top));gap:22px;padding-bottom:max(32px,env(safe-area-inset-bottom))}
-  .studio h1{font-size:23px}
-  .studio #live{min-height:64px;font-size:19px}
+  .studio h1{font-size:20px}
+  .studio #live{min-height:56px;font-size:18px}
   .studio #recorder{--pad:12px}
-  #welcomeService{font-size:18px}
 }
 @media(max-width:370px){
   .studio .modeBar{gap:7px}
   .studio .people{width:90px;font-size:14px}
   .studio .modes button{font-size:15px;gap:4px}
-  .studio .modes svg{width:17px;height:17px}
   .studio #postActions button{font-size:14px}
   .studio #postActions #undoBtn{font-size:13px}
 }
@@ -678,13 +673,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
   .studio #live{min-height:46px;margin:4px 0 0;font-size:16px}
   .studio #postActions{margin-top:0}
   .studio #recorder:not(.waiting) .status{height:44px}
-  .waiting #take{padding:2px 0}
-  #welcome svg{max-height:clamp(32px,calc(50dvh - 125px),84px);margin-bottom:6px}
-  #welcomeTitle{font-size:18px}
-  #welcomeService,.waiting #hint{font-size:14px;margin-top:1px}
-}
-@media(max-height:380px) and (orientation:landscape){
-  #welcome svg{display:none}
+  .waiting #hint{font-size:14px}
 }
 </style>
 </head>
@@ -710,8 +699,8 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
     <button id="openSetup" class="nav" aria-label="設定"><svg aria-hidden="true"><use href="#gear"/></svg></button>
   </header>
   <div class="captureOptions"><div class="modeBar"><div class="modes" id="modes" role="group" aria-label="文字起こしのタイミング">
-    <button id="instantMode" aria-pressed="false" aria-label="Live、その場で文字起こし"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m5-9v14M12 2v20M17 7v10m5-7v4"/></svg><span lang="en">Live</span></button>
-    <button id="recordMode" aria-pressed="false" aria-label="録音、停止後に文字起こし"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5" fill="currentColor" stroke="none"/></svg>録音</button>
+    <button id="instantMode" aria-pressed="false" aria-label="Live、その場で文字起こし"><span lang="en">Live</span></button>
+    <button id="recordMode" aria-pressed="false" aria-label="録音、停止後に文字起こし">録音</button>
   </div>
   <label class="people">
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7.5" r="3.6"/><path d="M2 20c0-7.8 14-7.8 14 0"/><path id="extraPerson" d="M16 4a3.6 3.6 0 0 1 0 7m1 3q5 1 5 6"/></svg>
@@ -739,30 +728,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
         <button id="undoBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 0 12"/></svg>元に戻す</button><button id="newNote"><svg aria-hidden="true"><use href="#plus"/></svg>新規</button>
       </div>
     </div>
-    <div id="take" role="button" tabindex="-1" aria-disabled="true"><div id="welcome" hidden>
-  <svg viewBox="0 0 300 124" aria-hidden="true">
-    <defs>
-      <linearGradient id="voiceColor">
-        <stop offset="0" stop-color="var(--waveStart)" stop-opacity=".25"/>
-        <stop offset=".26" stop-color="var(--waveStart)"/>
-        <stop offset=".53" stop-color="var(--waveCore)"/>
-        <stop offset=".77" stop-color="var(--waveEnd)"/>
-        <stop offset="1" stop-color="var(--waveEnd)" stop-opacity=".25"/>
-      </linearGradient>
-    </defs>
-    <path stroke="url(#voiceColor)" stroke-width="3.6" d="
-      M6 62v.1 M12 62v.1 M18 61v2 M24 59v6 M30 57v10 M36 58v8 M42 60v4 M48 57v10
-      M54 51v22 M60 44v36 M66 47v30 M72 54v16 M78 57v10 M84 54v16 M90 48v28
-      M96 38v48 M102 24v76 M108 32v60 M114 45v34 M120 51v22 M126 44v36
-      M132 29v66 M138 15v94 M144 4v116 M150 18v88 M156 32v60 M162 42v40
-      M168 47v30 M174 40v44 M180 28v68 M186 23v78 M192 36v52 M198 46v32
-      M204 53v18 M210 56v12 M216 51v22 M222 42v40 M228 46v32 M234 53v18
-      M240 57v10 M246 59v6 M252 57v10 M258 54v16 M264 57v10 M270 60v4
-      M276 61v2 M282 62v.1 M288 62v.1 M294 62v.1"/>
-  </svg>
-  <strong id="welcomeTitle"></strong>
-  <span id="welcomeService"></span>
-</div><p id="sample"></p><p id="hint" role="status"></p></div>
+    <div id="take" role="button" tabindex="-1" aria-disabled="true"><p id="sample"></p><p id="hint" role="status"></p></div>
     <div id="editorBox" hidden><div id="meetingTabs" role="group" aria-label="ノートの表示" hidden>
   <button data-view="body">本文</button>
   <button data-view="turns">話者別</button>
@@ -963,7 +929,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 <script src="../meeting-ai.js?v=56"></script>
 <script>
 'use strict';
-const VERSION = "74";
+const VERSION = "75";
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
 }
@@ -1915,7 +1881,6 @@ function syncTextActions(){
   $('moreBtn').disabled=tidying||(empty&&!canRestore);
   if(secondary)$('copyNow').disabled=$('moreBtn').disabled=tidying||!activeText();
   if(analysis)$('tidyBtn').disabled=true;
-  $('provider').hidden=!!current&&!job&&!empty&&undoText!==null;
 }
 function replaceBody(text,undo){
   editor.blur();
@@ -2596,7 +2561,7 @@ const lab=params.get('compare')==='1'?(()=>{
   const exit=button(head.parentNode,'','戻る',()=>{
     if(job||session||clips.length&&!confirm('テスト音声と比較結果を消して戻りますか？'))return;
     erase();
-    location.replace(location.pathname+'?v=74');
+    location.replace(location.pathname+'?v=75');
   });
   head.before(exit);exit.id='labExit';
   const choices=document.querySelector('.captureOptions');
@@ -2836,6 +2801,14 @@ const lab=params.get('compare')==='1'?(()=>{
 // Home owns only its mode and notes. The production draft remains independent.
 const HOME = 's2t_home_', RATE = 16000;
 document.body.classList.toggle('studio',!lab);
+if(!lab){
+  // Keep the current service in the same place before, during and after capture.
+  const heading=document.querySelector('header h1');
+  const title=document.createElement('div');
+  title.className='appTitle';
+  heading.replaceWith(title);
+  title.append(heading,$('provider'));
+}
 let mode = setting('mode') || 'VERBATIM';
 let timing = !lab && localStorage.getItem(HOME+'timing') === 'record' ? 'record' : 'instant';
 let attempt = 0, job = null, current = null, notice = '', storageWarning = '';
@@ -2961,15 +2934,10 @@ function render() {
   $('openSetup').disabled=tidying||!!job&&!retry;
   document.body.classList.toggle('running',running);
   const needsSetup=locked&&!current;
-  const welcome=!lab&&!job&&!current;
-  $('recorder').classList.toggle('waiting',welcome);
-  $('welcome').hidden=!welcome;
-  if(welcome){
-    $('welcomeTitle').textContent=timing==='instant'?'話しながら文字起こし':'録音後に文字起こし';
-    $('welcomeService').textContent=service[id];
-  }
+  const waiting=!lab&&!job&&!current;
+  $('recorder').classList.toggle('waiting',waiting);
   $('state').textContent=running?'録音中':busy?'処理中':needsSetup?missing.map(keyName).join('・')+' キー未設定':'文字起こし';
-  $('provider').textContent=needsSetup?'':label[id];
+  $('provider').textContent=lab?label[id]:service[id];
   $('elapsed').hidden=!running;
   $('meter').hidden=!running;
   $('reportBtn').hidden=!diagnostics.available()||running||busy;
@@ -2991,15 +2959,19 @@ function render() {
   $('live').disabled=busy;
   showMeeting();syncTextActions();
   $('hint').dataset.error=String(!!(notice||storageWarning));
-  $('hint').textContent=storageWarning||notice||(busy?'':running?
-    (id==='groq'&&job.people!=='1'?speakerHint(id):id==='live'?'':'この区間は停止後に文字起こしします。'):
-    current?(current.legacy?'編集・整形・追記は新しいノートに保存します。':''):selectedPeople()!=='1'?speakerHint(id):'');
-  if(needsSetup&&!storageWarning){
-    $('hint').dataset.error='false';
-    $('hint').textContent=id==='groq'&&selectedPeople()!=='1'
-      ?'Groq で文字起こし、Gemini で話者分離'
-      :'';
+  let hint='';
+  if(!busy){
+    if(running){
+      if(id==='groq'&&job.people!=='1')hint=speakerHint(id);
+    }else if(current){
+      if(current.legacy)hint='編集・整形・追記は新しいノートに保存します。';
+    }else if(waiting){
+      if(id==='groq'&&selectedPeople()!=='1')hint=speakerHint(id);
+      else if(selectedPeople()!=='1')hint='停止後に話者ごとに分けます';
+      else hint=timing==='instant'?'話した言葉がここに表示されます':'停止後に文字起こしします';
+    }
   }
+  $('hint').textContent=storageWarning||notice||hint;
   $('recovery').hidden=!retry;
   paintText();
   lab?.render();
