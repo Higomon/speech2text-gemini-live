@@ -493,11 +493,8 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #meetingView time{font-variant-numeric:tabular-nums;white-space:nowrap}
 #meetingView small{display:block;margin:12px 0}
 #meetingView .minutesText{padding-top:12px}
-#meetingView .createMinutes{border-radius:14px;gap:8px;background:var(--tint);color:var(--blue);font-size:16px;font-weight:600;padding:0 20px;margin:20px auto 0}
-#meetingView .createMinutes+small{text-align:center}
 #analysisStatus{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 var(--pad);min-height:36px}
 #analysisStatus button{flex:none;font-weight:600;font-size:15px;color:var(--blue)}
-#postActions:has(#tidyBtn[hidden]){grid-template-columns:1fr 56px}
 #inside .speakerName{font-size:16px;padding:12px;width:100%;border:none;border-radius:12px;background:var(--quiet);margin:8px 0}
 #inside .assignSpeaker{overflow-wrap:anywhere;text-align:left}
 @media(max-width:370px){.people{width:94px;gap:4px;font-size:14px}.modeBar{gap:6px}.modeBar .modes button{font-size:15px}}
@@ -561,11 +558,11 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 @media(max-height:480px){#labRun{min-height:44px;margin-block:4px}}
 /* Single, continuous writing surface. The diagnostic lab retains its own layout. */
 .studio{
-  --surface:#fff;--control:#e9ebf0;--selected:#fff;--live:#0056d6;--record:#006c60;--stop:#c91d32;
+  --tools:#f2f3f6;--surface:#fff;--control:#e9ebf0;--selected:#fff;--live:#0056d6;--record:#006c60;--stop:#c91d32;
   --edge:clamp(14px,3.8vw,28px);background:var(--surface)
 }
 [data-theme=dark] .studio{
-  --surface:#000;--control:#262629;--selected:#444448;
+  --tools:#1c1c1e;--surface:#000;--control:#262629;--selected:#444448;
   --live:#196bed;--record:#008374;--stop:#df293c
 }
 :root:has(.studio){background:#fff}
@@ -628,9 +625,17 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 }
 .studio #elapsed{font-size:17px;font-weight:550;letter-spacing:-.02em;color:var(--ink)}
 .studio #editor,.studio #recorder:not(.waiting) #take{line-height:1.75}
-.studio #postActions{margin:8px auto 0;padding:0;width:min(100%,460px);gap:3px}
-.studio #postActions button{border:0;border-radius:12px;min-height:46px;font-size:15px;font-weight:500}
-.studio #postActions svg{width:20px;height:20px}
+.studio #postActions{margin:8px auto 0;padding:3px;width:min(100%,380px);gap:0;
+  background:var(--tools);border-radius:15px;grid-template-columns:repeat(3,minmax(0,1fr)) 48px}
+.studio #postActions.secondary{grid-template-columns:1fr 1fr 48px}
+.studio #postActions button{border:0;border-radius:12px;min-height:44px;font-size:15px;font-weight:550;gap:6px}
+.studio #postActions svg{width:19px;height:19px}
+.studio #postActions #moreBtn{position:relative}
+.studio #postActions #moreBtn::before{content:"";position:absolute;left:0;height:20px;width:1px;background:var(--line)}
+.studio #postActions #moreBtn svg{width:21px;height:21px}
+.studio #postActions button:focus-visible,.studio .dialog-head button:focus-visible,
+.studio #meetingTabs button:focus-visible{outline-width:2px;outline-offset:-2px}
+.studio #postActions button:active{background:var(--control)}
 .studio #meetingTabs{border-radius:13px;background:var(--control)}
 .studio #meetingTabs button{border-radius:10px;box-shadow:none}
 .studio #meetingTabs [aria-pressed=true]{background:var(--selected)}
@@ -657,17 +662,11 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
   }
   .studio.running [data-mode=record]:has(#sample:empty) #hint{margin-top:auto;font-size:14px;text-wrap:balance}
 }
-@media(min-width:720px) and (min-height:600px){
-  .studio .frame{padding-top:max(21px,env(safe-area-inset-top));gap:20px;padding-bottom:max(22px,env(safe-area-inset-bottom))}
-  .studio h1{font-size:20px}
-  .studio .modes button{min-height:58px;font-size:20px}
-  .studio #recorder{--pad:clamp(12px,50vw - 440px,280px)}
-}
 @media(max-width:370px){
   .studio .modeBar{gap:7px}
   .studio .people{gap:4px;font-size:14px}
   .studio .modes button{font-size:17px;gap:6px}
-  .studio #postActions button{font-size:14px}
+  .studio #postActions button{font-size:14px;gap:3px}
   .studio #postActions #undoBtn{font-size:13px}
 }
 @media(max-height:540px){
@@ -683,23 +682,34 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 @media(max-height:480px){
   .studio .frame:has(#meetingTabs:not([hidden])){overflow:visible;grid-template-rows:auto auto minmax(0,1fr)}
   .studio #editorBox{overflow-y:auto}
-  .studio #editor,.studio #meetingView{min-height:60px}
+  .studio #editor,.studio #meetingView{min-height:44px}
 }
 @media(max-height:480px) and (min-width:540px){
+  .studio #postActions{padding-block:0}
   .studio .frame:has(#editorBox:not([hidden])){
     grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);column-gap:18px
   }
   .studio .frame:has(#editorBox:not([hidden])) header{gap:6px}
   .studio .frame:has(#editorBox:not([hidden])) #provider{font-size:11px}
   .studio #recorder{grid-column:1/-1}
-  /* Put the view picker beside the note actions on short landscape screens. */
+}
+/* On wider displays switch views on the same line as the note actions. */
+@media(min-width:540px){
   .studio #recorder:has(#meetingTabs:not([hidden])){position:relative}
   .studio #recorder:has(#meetingTabs:not([hidden])) .status{min-height:52px;justify-content:flex-end}
   .studio #recorder:has(#meetingTabs:not([hidden])) .status h2{display:none}
-  .studio #meetingTabs{position:absolute;top:0;left:var(--pad);width:min(50%,300px);margin:0}
+  .studio #meetingTabs{
+    position:absolute;top:0;left:var(--pad);height:52px;gap:16px;
+    background:none;margin:0;padding:0
+  }
+  .studio #meetingTabs button{flex:none;border-radius:0;min-width:64px;padding:0 6px;white-space:nowrap}
+  .studio #meetingTabs [aria-pressed=true]{
+    background:none;color:var(--blue);box-shadow:inset 0 -2px var(--blue)
+  }
 }
 .studio .waiting #elapsed{display:none}
-@media (pointer:fine){
+@media (pointer:fine) and (not (any-pointer:coarse)){
+  .studio #postActions{width:min(100%,304px)}
   .studio #live{
     justify-self:center;width:min(100%,304px);min-height:64px;
     font-size:19px;letter-spacing:0;border-radius:16px;margin-top:12px;gap:9px
@@ -707,18 +717,10 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
   .studio #live:enabled:hover{filter:brightness(.93)}
   .studio #live:enabled:active{filter:brightness(.85);transform:scale(.99)}
 }
-/* Mouse and trackpad windows have their own scale. Keep the touch layout on tablets. */
-@media (pointer:fine) and (min-width:760px) and (min-height:541px){
-  .studio{
-    --desktop:#f5f5f7;--surface:#fff;--rim:#dedee3;
-    display:grid;place-items:center;min-height:100vh;min-height:100dvh;background:var(--desktop)
-  }
-  [data-theme=dark] .studio{--desktop:#101012;--surface:#1c1c1e;--rim:#363639;--control:#333336}
+/* Share one toolbar across wide windows. Touch screens keep a full-height writing area. */
+@media (min-width:720px) and (min-height:541px){
   .studio .frame{
-    width:min(840px,100vw - 64px);height:min(580px,100dvh - 64px);
-    background:var(--surface);border-radius:24px;border:1px solid var(--rim);
-    box-shadow:0 8px 30px #00000008,0 2px 5px #00000004;
-    padding:0 24px 36px;gap:0 12px;
+    gap:0 12px;padding-top:env(safe-area-inset-top);padding-bottom:max(22px,env(safe-area-inset-bottom));
     grid-template-columns:44px 1fr auto 1fr 44px;
     grid-template-rows:84px minmax(0,1fr);align-items:center
   }
@@ -735,19 +737,40 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
   .studio .nav:enabled:hover,.studio .people:hover:has(:enabled),.studio #postActions button:enabled:hover{background:var(--control)}
   .studio .nav:focus-visible{outline-width:2px;outline-offset:0}
   .studio #recorder{
-    --pad:16px;grid-area:2/1/3/-1;align-self:stretch;border-top:1px solid var(--line)
+    --pad:clamp(16px,50vw - 440px,280px);grid-area:2/1/3/-1;align-self:stretch;border-top:1px solid var(--line)
   }
+}
+@media (min-height:541px){
   .studio .waiting #take{
     display:flex;flex-direction:column;align-items:center;text-align:center;
-    padding:52px 0 12px;gap:16px
+    padding:clamp(12px,50dvh - 260px,52px) 0 12px;gap:16px
   }
   .studio .waiting #sample:empty{display:none}
   .studio .waiting #elapsed{
-    display:block;margin-top:auto;font-size:clamp(66px,10vh,88px);
+    display:block;margin-top:auto;font-size:clamp(54px,10dvh,88px);
     font-weight:300;letter-spacing:-.025em;line-height:1.1
   }
   .studio .waiting #hint{margin-bottom:auto;font-size:16px}
   .studio .waiting .status{min-height:44px}
+}
+@media (min-width:720px) and (min-height:541px) and (any-pointer:coarse){
+  .studio .modes{width:clamp(232px,32vw,344px)}
+  .studio .modes button{font-size:18px;min-height:50px}
+  .studio .people{font-size:16px;height:52px}
+}
+@media (min-width:760px) and (min-height:541px) and (pointer:fine) and (not (any-pointer:coarse)){
+  .studio{
+    --desktop:#f5f5f7;--surface:#fff;--rim:#dedee3;
+    display:grid;place-items:center;min-height:100vh;min-height:100dvh;background:var(--desktop)
+  }
+  [data-theme=dark] .studio{--tools:#28282b;--desktop:#101012;--surface:#1c1c1e;--rim:#363639;--control:#333336}
+  .studio .frame{
+    width:min(840px,100vw - 64px);height:min(580px,100dvh - 64px);
+    background:var(--surface);border-radius:24px;border:1px solid var(--rim);
+    box-shadow:0 8px 30px #00000008,0 2px 5px #00000004;
+    padding:0 24px 36px;gap:0 12px;
+  }
+  .studio #recorder{--pad:16px}
   .studio.running #recorder[data-mode=instant] .status{width:304px}
 }
 </style>
@@ -807,7 +830,6 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
     <div id="editorBox" hidden><div id="meetingTabs" role="group" aria-label="ノートの表示" hidden>
   <button data-view="body">本文</button>
   <button data-view="turns">話者別</button>
-  <button data-view="minutes">議事録</button>
 </div>
 <div id="meetingView" hidden></div>
 <div id="analysisStatus" hidden>
@@ -816,7 +838,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 </div>
 <textarea id="editor" aria-label="文字起こし結果を編集" autocapitalize="off" spellcheck="false"></textarea></div>
     <div id="postActions" hidden><button id="tidyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6"/></svg>整える</button>
-    <button id="copyNow" aria-label="本文をコピー"><svg aria-hidden="true"><use href="#copy"/></svg>コピー</button><button id="clear" aria-label="本文をクリア">
+    <button id="backFromMinutes" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><span></span></button><button id="copyNow" aria-label="本文をコピー"><svg aria-hidden="true"><use href="#copy"/></svg>コピー</button><button id="clear" aria-label="本文をクリア">
   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 21H8l-5-5a2 2 0 0 1 0-3L13 3a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L11 21m-4-12 8 8m-4 4h11"/></svg>クリア</button><button id="moreBtn" aria-label="その他の操作" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path stroke-width="2.8" d="M7 12h.01M12 12h.01M17 12h.01"/></svg></button></div>
     <button id="live" class="start" disabled>
       <svg aria-hidden="true"><use id="symbol"/></svg><span id="startTitle">準備中…</span>
@@ -1005,7 +1027,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 <script src="../meeting-ai.js?v=56"></script>
 <script>
 'use strict';
-const VERSION = "77";
+const VERSION = "78";
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
 }
@@ -1896,22 +1918,22 @@ $('share').onclick=async()=>{
 };
 $('tidyBtn').onclick=()=>{
   if(job||tidying||analysis||!current?.text.trim())return;
-  if(!getKey()){openSetup('本文を整えるには Gemini API キーを設定してください。');return;}
+  if(!current.meeting?.minutes&&!ensureKey('google'))return;
   openSheet('整え方を選択');
   for(const st of STYLES){
     const path=styleIcons[st.id];
     const item=button(inside,'sheet-item','<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg><span></span><small></small>',()=>{
       sheet.close();
-      if(st.id==='minutes'&&current.meeting){
-        noteView='minutes';render();
-        if(!current.meeting.minutes)makeMinutes();
-      }else formatNote(st);
+      if(st.id==='minutes'&&current.meeting)return openMinutes();
+      if(!ensureKey('google'))return;
+      noteView='body';
+      formatNote(st);
     });
     item.dataset.style=st.id;
     item.querySelector('span').textContent=st.label.split(' ').at(-1);
-    item.querySelector('small').textContent=st.sub;
+    item.querySelector('small').textContent=st.id==='minutes'&&current.meeting?.minutes?'保存済みを開く':st.sub;
   }
-  info('本文と辞書を Google に送信します。');
+  info('作成時に本文や発言、辞書を Google に送信します。');
 };
 async function formatNote(st) {
   if(job||tidying||!current)return;
@@ -1949,8 +1971,10 @@ function syncTextActions(){
   if(undo.parentElement!==anchor.parentElement)anchor.before(undo);
   undo.disabled=tidying;
   const secondary=noteView!=='body';
+  $('postActions').classList.toggle('secondary',secondary);
   clear.hidden=restoring||secondary;
-  $('tidyBtn').hidden=secondary;
+  $('tidyBtn').hidden=noteView==='minutes';
+  $('backFromMinutes').hidden=noteView!=='minutes';
   undo.hidden=secondary||undoText===null||(empty&&!restoring);
   $('copyNow').setAttribute('aria-label',({body:'本文',turns:'話者別の発言',minutes:'議事録'})[noteView]+'をコピー');
   clear.disabled=$('tidyBtn').disabled=$('copyNow').disabled=tidying||empty;
@@ -2290,16 +2314,29 @@ function changeSpeaker(m,t){
     t.speaker=key;t.review=false;done();
   });
 }
-async function makeMinutes(){
-  if(tidying||job||analysis||!ensureKey('google'))return;
+async function openMinutes(){
+  if(tidying||job||analysis||!current?.meeting)return;
   const m=current.meeting;
-  tidying=true;notice=modelNote='';progressText='議事録を作成中…';render();
-  try{
-    const source=m.edited||!m.turns.length||m.pending.length?current.text:speakerText(m);
-    const result=await styleText(STYLES.find(s=>s.id==='minutes'),source);
-    m.minutes=result.text;persistNote();
-  }catch{notice='議事録を作成できませんでした。';}
-  finally{tidying=false;progressText='';render();}
+  const previous=noteView, view=previous==='body'?editor:$('meetingView'), top=view.scrollTop;
+  if(!m.minutes){
+    if(!ensureKey('google'))return;
+    tidying=true;notice=modelNote='';progressText='議事録を作成中…';render();
+    try{
+      const source=m.edited||!m.turns.length||m.pending.length?current.text:speakerText(m);
+      const result=await styleText(STYLES.find(s=>s.id==='minutes'),source);
+      m.minutes=result.text;persistNote();
+    }catch{notice='議事録を作成できませんでした。';}
+    finally{tidying=false;progressText='';}
+    if(!m.minutes){render();return;}
+  }
+  const back=$('backFromMinutes');
+  back.querySelector('span').textContent=previous==='body'?'本文':'話者別';
+  back.onclick=()=>{
+    noteView=previous;render();view.scrollTop=top;
+    $('tidyBtn').focus({preventScroll:true});
+  };
+  noteView='minutes';notice='';render();$('meetingView').scrollTop=0;
+  back.focus({preventScroll:true});
 }
 function drawMeeting(m){
   const box=$('meetingView'), scroll=box.scrollTop;
@@ -2308,12 +2345,7 @@ function drawMeeting(m){
     const e=document.createElement(tag);e.textContent=text;parent.append(e);return e;
   }
   if(noteView==='minutes'){
-    if(m.minutes)line('p',m.minutes).className='minutesText';
-    else if(!tidying){
-      const b=button(box,'createMinutes','議事録を作成',makeMinutes);
-      b.disabled=analysis||!current.text.trim();
-      line('small',(m.edited||!m.turns.length||m.pending.length?'本文':'話者別の発言')+'を Google に送信します。');
-    }
+    line('p',m.minutes).className='minutesText';
   }else{
     const count=new Set(m.turns.map(t=>t.speaker).filter(Boolean)).size;
     if(m.edited)line('small','録音時の発言を表示しています。');
@@ -2339,7 +2371,8 @@ function showMeeting(){
   $('extraPerson').style.display=people==='1'?'none':'';
   const m=!job&&current?.meeting;
   if(!m)noteView='body';
-  $('meetingTabs').hidden=!m;
+  $('meetingTabs').hidden=!m||noteView==='minutes';
+  if(noteView==='minutes')$('state').textContent='議事録';
   for(const b of $('meetingTabs').children){
     b.setAttribute('aria-pressed',String(noteView===b.dataset.view));
     b.disabled=tidying;
@@ -2637,7 +2670,7 @@ const lab=params.get('compare')==='1'?(()=>{
   const exit=button(head.parentNode,'','戻る',()=>{
     if(job||session||clips.length&&!confirm('テスト音声と比較結果を消して戻りますか？'))return;
     erase();
-    location.replace(location.pathname+'?v=77');
+    location.replace(location.pathname+'?v=78');
   });
   head.before(exit);exit.id='labExit';
   const choices=document.querySelector('.captureOptions');
