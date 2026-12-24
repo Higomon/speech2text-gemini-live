@@ -470,35 +470,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 #meter{display:flex;align-items:center;justify-content:space-between;flex:0 1 116px;min-width:0;height:32px;color:var(--red)}
 #meter i{width:2%;height:3px;background:currentColor;border-radius:2px}
 .running .status h2,#elapsed{flex:none}
-.captureOptions{min-width:0;display:flex;flex-direction:column;gap:5px;align-items:center}
-#inputChoices{display:flex;width:min(100%,520px);gap:6px;justify-content:center}
-#inputChoices :is(button,.people),#chooseEngine{font-size:14px;min-height:44px;gap:6px;color:var(--blue);font-weight:600;white-space:nowrap}
-#inputChoices :is(button,.people){width:auto;flex:1;max-width:174px;background:none;border:0;border-radius:12px}
-#inputChoices :is(button,.people):active,#chooseEngine:active{background:var(--tint)}
-#inputChoices .people:has(:disabled){color:var(--sub)}
-#inputChoices .people svg:first-child{width:19px;height:19px}
-#inputChoices button:not(:disabled)::after,#chooseEngine:not(:disabled)::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
-#noiseFilter[data-cut=true]::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
-#chooseEngine{width:106px;background:var(--panel);border-radius:14px;border:1px solid var(--line)}
-#inside .audioOption small{display:block;color:var(--sub);margin-top:3px}
-.audioOption[aria-pressed=true]{color:var(--blue)}
-.audioOption[aria-pressed=true]::after{content:'';width:8px;height:16px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:rotate(45deg);margin-right:8px}
-.lowCut{position:relative;font-weight:500}
-.lowCut::before,.lowCut::after{content:'';position:absolute;border-radius:20px;right:0;width:50px;height:30px;background:var(--line)}
-.lowCut::after{height:26px;width:26px;right:22px;background:white;box-shadow:0 1px 4px #0003}
-.lowCut[aria-checked=true]::before{background:var(--blue)}
-.lowCut[aria-checked=true]::after{right:2px}
-#inputChoices #noiseFilter{flex:1.25}
-@media(max-width:390px),(min-width:680px) and (max-width:799px) and (max-height:480px){
-  #inputChoices,#inputChoices :is(button,.people){font-size:13px;gap:4px}
-  #inputChoices .people{flex:.78}
-  #chooseEngine{width:86px}
-}
-@media(min-width:800px),(min-width:680px) and (max-height:480px){
-  .captureOptions{flex-direction:row;justify-content:center;gap:12px}
-  .captureOptions .modeBar{margin:0;width:min(48%,420px)}
-  #inputChoices{width:auto;flex:1;max-width:420px}
-}
+.captureOptions{min-width:0}
 .modeBar{display:flex;gap:10px;align-items:stretch;width:min(100%,520px);margin:auto;min-width:0}
 .modeBar .modes{flex:1;width:auto}
 .people{display:flex;align-items:center;justify-content:center;gap:6px;position:relative;color:var(--blue);font-weight:600;border-radius:14px;background:var(--panel);border:1px solid var(--line);width:110px;font-size:15px}
@@ -613,13 +585,12 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
     <button id="instantMode" aria-pressed="false" aria-label="Live、その場で文字起こし"><span lang="en">Live</span></button>
     <button id="recordMode" aria-pressed="false" aria-label="録音、停止後に文字起こし">録音</button>
   </div>
-  <button id="chooseEngine" hidden></button></div>
-  <div id="inputChoices"><label class="people">
+  <label class="people">
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7.5" r="3.6"/><path d="M2 20c0-7.8 14-7.8 14 0"/><path id="extraPerson" d="M16 4a3.6 3.6 0 0 1 0 7m1 3q5 1 5 6"/></svg>
   <span id="peopleLabel">1人</span>
   <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg>
-  <select id="people" aria-label="話す人数">
-    <option value="1">1人</option>
+  <select id="people" aria-label="話者分離と人数">
+    <option value="1">1人（分離なし）</option>
     <option value="auto">複数人（自動）</option>
     <option value="2">2人</option>
     <option value="3">3人</option>
@@ -630,10 +601,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
     <option value="8">8人</option>
   </select>
 </label>
-
-    <button id="pickup" hidden></button>
-    <button id="noiseFilter" hidden></button>
-  </div></div><main id="recorder">
+</div></div><main id="recorder">
     <div class="status">
       <h2><span id="state">文字起こし</span><span id="provider"></span></h2>
       <button id="fileMode" hidden><svg aria-hidden="true"><use href="#folder"/></svg>音声を読み込む</button>
@@ -803,6 +771,11 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
       <p class="setupNote">用途ごとに選べます。「おまかせ」ではおすすめのモデルを使います。</p>
       <button id="goKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11a6.2 6.2 0 1 1 3 3l-3 3H7v3H2v-4zM17 7h.2"/></svg>API キーを設定</button>
       <div id="mProbe" class="mstat" role="status"></div>
+      <label class="mlabel" for="chooseEngine">録音・音声ファイルの文字起こし</label>
+      <select id="chooseEngine" class="msel">
+        <option value="groq">Groq · Whisper Large V3</option>
+        <option value="google">Gemini · Transcribe 1</option>
+      </select>
       <label class="mlabel" for="mLive">リアルタイム文字起こし</label>
       <select id="mLive" class="msel" data-slot="live"></select><div class="mstat" role="status" id="mLiveStat"></div>
       <label class="mlabel" for="mFast">整える・話題別・要点（速さ重視）</label>
@@ -839,7 +812,7 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 <script src="../meeting-ai.js?v=56"></script>
 <script>
 'use strict';
-const VERSION = "59";
+const VERSION = "73";
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
 }
@@ -866,16 +839,6 @@ function modelFor(slot) { return (slot === 'live' && liveOverride) ? liveOverrid
 const CLEAN_CHUNK = 3000;                       // 長い文章は約 3,000 字ずつ整える
 const WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const params = new URLSearchParams(location.search);
-const micTest = params.get('mic') === 'raw';
-// OpenWhispr の iOS 版が卓上録音で残す端末補正を Web でも試す。
-// 端末の自動ゲインを希望し、アプリ側ではゲインを重ねない。
-const deviceMic = params.get('mic') === 'device';
-const rawMic = deviceMic || micTest || navigator.userAgentData?.platform === 'Android' || /Android/i.test(navigator.userAgent);
-// iPad のデスクトップ表示も含む。?mic=standard で従来の録音と比較できる。
-const roomMic = !rawMic && params.get('mic') !== 'standard' &&
-  (params.get('mic') === 'room' || /iPhone|iPad/i.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-const audioDebug = true;
 const ROTATE_SEC = Math.max(15, Number(params.get('rot')) || 540); // 接続を切り替える間隔（テスト用に ?rot= で短くできる）
 const FINAL_WAIT_MS = 3000;   // 停止・切り替えの後に確定文を待つ上限
 const MAX_RETRY = 3;          // 予期しない切断からの再接続の上限（30 秒以内）
@@ -1597,12 +1560,7 @@ async function connectMicrophone(id, onBlock, onInterrupt, compare = false) {
   const resumeP = ctx.resume();
   resumeP.catch(() => {});
   // 会議室では通話用の音声処理との二重補正を避ける。未対応でも録音を拒否しない。
-  const room = roomMic || compare;
-  const systemProcessing = !rawMic && !room;
-  const audio = deviceMic && !compare ? { channelCount: 1, autoGainControl: { ideal: true } } : {
-    channelCount: 1, echoCancellation: systemProcessing,
-    noiseSuppression: systemProcessing, autoGainControl: systemProcessing
-  };
+  const audio = { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   const incoming = await navigator.mediaDevices.getUserMedia({ audio });
   if (id !== attempt) { incoming.getTracks().forEach(t => t.stop()); return; }
   stream = incoming;
@@ -1621,11 +1579,9 @@ async function connectMicrophone(id, onBlock, onInterrupt, compare = false) {
     await ctx.audioWorklet.addModule('../pcm-worklet.js?v=' + VERSION);
   }
   if (id !== attempt) return;
-  const systemGain = room && stream.getAudioTracks()[0]?.getSettings?.().autoGainControl === true;
+  const systemGain = stream.getAudioTracks()[0]?.getSettings?.().autoGainControl === true;
   node = new AudioWorkletNode(ctx, 'pcm-worklet', {
-    processorOptions: { rawMic, room, systemGain, compare, debug: audioDebug && !compare, pickup: pickup,
-      // Android の自動ゲインは引き続きオフ。原音・端末補正・比較用の経路はそのまま。
-      filters: micFilters() }
+    processorOptions: { room: true, roomLowCutHz: 0, systemGain, compare, debug: !compare, pickup: 'auto', filters: null }
   });
   node.port.onmessage = (e) => { if (id === attempt) onBlock(e.data); };
   ctx.createMediaStreamSource(stream).connect(node);
@@ -2187,7 +2143,7 @@ function showMeeting(){
   const people=job?.people||selectedPeople();
   $('people').value=people;
   $('people').disabled=!canChangePeople();
-  $('peopleLabel').textContent=people==='auto'?'自動':people+'人';
+  $('peopleLabel').textContent=people==='auto'?'複数人':people+'人';
   $('extraPerson').style.display=people==='1'?'none':'';
   const m=!job&&current?.meeting;
   if(!m)noteView='body';
@@ -2230,96 +2186,22 @@ function markEdited(){
     delete current.meeting.minutes;
   }
 }
-// Use the same worklet and saved filter preferences as the original recorder.
-const noiseKey='s2t_trial54_preview_noise_filters';
-const humNames={auto:'自動','50':'50 Hz','60':'60 Hz',off:'オフ'};
-const pickupNames={auto:'自動',near:'近く',wide:'広め',raw:'原音'};
-let pickup='auto';
-const filters={hum:'auto',lowCut:false};
-try {
-  const saved=JSON.parse(localStorage.getItem(noiseKey)??localStorage.getItem('s2t_preview_noise_filters'));
-  if(Object.keys(humNames).includes(saved?.hum)){
-    filters.hum=saved.hum;
-    filters.lowCut=saved.lowCut===true;
+// The recording engine is a preference. The home screen only shows its name.
+const engineSelect=$('chooseEngine');
+function syncEngine(){
+  engineSelect.disabled=!!job||tidying;
+  engineSelect.value=provider('record');
+}
+engineSelect.onchange=()=>{
+  if(job||tidying){syncEngine();return;}
+  try{
+    localStorage.setItem(MEETING_ENGINE,engineSelect.value==='google'?'gemini':'groq');
+    notice='';
+    els.setupErr.textContent='';
+  }catch{
+    els.setupErr.textContent='録音後の文字起こしの設定を保存できませんでした。';
   }
-} catch {}
-function micFilters(){
-  return micTest||deviceMic?null:{...filters};
-}
-function showAudioControls(){
-  const busy=tidying||!!job&&job.phase!=='recording';
-  const raw=pickup==='raw';
-  $('pickup').hidden=!roomMic;
-  $('pickup').disabled=busy;
-  $('pickup').textContent='集音 '+pickupNames[pickup];
-  const noise=$('noiseFilter');
-  noise.hidden=!micFilters();
-  noise.disabled=busy||raw;
-  noise.textContent=raw?'ノイズ オフ':filters.hum==='off'&&filters.lowCut?'低音 120Hz':'ノイズ '+humNames[filters.hum];
-  noise.dataset.cut=String(!raw&&filters.lowCut);
-  noise.setAttribute('aria-label',raw?'原音のためノイズ除去オフ':
-    noise.textContent+(filters.lowCut?'、低音カット120 Hz':''));
-  const engine=$('chooseEngine');
-  engine.hidden=timing!=='record';
-  engine.disabled=!!job||tidying;
-  engine.textContent=label[job?.provider||provider('record')];
-  engine.setAttribute('aria-label','録音後の文字起こし、現在は'+engine.textContent);
-}
-function audioOptions(title,choices,selected,apply){
-  openSheet(title);
-  for(const [key,name,detail] of choices){
-    const b=button(inside,'option audioOption','',()=>{sheet.close();apply(key);});
-    const text=document.createElement('span');
-    text.className='row-text';
-    for(const [tag,value] of [['b',name],['small',detail]]){
-      const line=document.createElement(tag);line.textContent=value;text.append(line);
-    }
-    b.append(text);
-    b.setAttribute('aria-pressed',String(key===selected));
-  }
-}
-$('chooseEngine').onclick=()=>{
-  if(job||tidying||timing!=='record')return;
-  audioOptions('録音後の文字起こし',[
-    ['groq','Groq','Whisper Large V3'],
-    ['google','Gemini','Transcribe 1']
-  ],provider('record'),key=>{
-    if(job||tidying)return;
-    try{localStorage.setItem(MEETING_ENGINE,key==='google'?'gemini':'groq');notice='';}
-    catch{notice='文字起こしの設定を保存できませんでした。';}
-    render();
-  });
-};
-$('pickup').onclick=()=>audioOptions('集音範囲',[
-  ['auto','自動','声の大きさに合わせて調整'],
-  ['near','近く','周囲の小さな音を抑える'],
-  ['wide','広め','離れた人の声も拾う'],
-  ['raw','原音','音量補正とノイズ除去をオフ']
-],pickup,key=>{
-  pickup=key;
-  node?.port.postMessage(key);
-  showAudioControls();
-});
-function applyFilters(){
-  node?.port.postMessage({filters:micFilters()});
-  showAudioControls();
-  try{localStorage.setItem(noiseKey,JSON.stringify(filters));}
-  catch{notice='ノイズ設定を保存できませんでした。';render();}
-}
-$('noiseFilter').onclick=()=>{
-  audioOptions('ノイズ除去',[
-    ['auto','自動','持続するハム音や機械音を検出'],
-    ['50','50 Hz','50・100・150 Hz などを抑える'],
-    ['60','60 Hz','60・120・180 Hz などを抑える'],
-    ['off','オフ','ハム音をそのまま残す']
-  ],filters.hum,key=>{filters.hum=key;applyFilters();});
-  const cut=button(inside,'option lowCut','低音カット 120 Hz',()=>{
-    filters.lowCut=!filters.lowCut;
-    cut.setAttribute('aria-checked',String(filters.lowCut));
-    applyFilters();
-  });
-  cut.setAttribute('role','switch');
-  cut.setAttribute('aria-checked',String(filters.lowCut));
+  render();
 };
 
 // Each bar is 100 ms of the actual PCM sent for transcription, including silence.
@@ -2348,9 +2230,7 @@ const diagnostics=(()=>{
   const db=(power,n)=>!n?'—':power===0?'−∞':String(Math.round(10*Math.log10(power/n)));
   const modeName=()=>{
     if(lab)return '集音 自動  ·  ノイズ オフ  ·  1人  ·  比較用';
-    const input=roomMic?pickupNames[pickup]:deviceMic?'端末補正':rawMic?'端末入力':'標準';
-    const noise=!micFilters()||pickup==='raw'?'オフ':humNames[filters.hum]+(filters.lowCut?' ＋ 120 Hz':'');
-    return '集音 '+input+'  ·  ノイズ '+noise+'  ·  '+(job.people==='auto'?'人数 自動':job.people+'人');
+    return '集音 自動  ·  フィルターなし  ·  '+(job.people==='auto'?'人数 自動':job.people+'人');
   };
   function event(name){
     if(d&&!d.finished)d.events.push(time(elapsed())+'　'+name);
@@ -2565,7 +2445,7 @@ const lab=params.get('compare')==='1'?(()=>{
   const exit=button(head.parentNode,'','戻る',()=>{
     if(job||session||clips.length&&!confirm('テスト音声と比較結果を消して戻りますか？'))return;
     erase();
-    location.replace(location.pathname+'?v=72');
+    location.replace(location.pathname+'?v=73');
   });
   head.before(exit);exit.id='labExit';
   const choices=document.querySelector('.captureOptions');
@@ -2934,7 +2814,7 @@ function render() {
   $('elapsed').hidden=!running;
   $('meter').hidden=!running;
   $('reportBtn').hidden=!diagnostics.available()||running||busy;
-  showAudioControls();
+  syncEngine();
   $('fileMode').hidden=timing!=='record'||!!job||!!current||locked;
   const editingSurface=!!current&&!job;
   $('take').hidden=editingSurface;
