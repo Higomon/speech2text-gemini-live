@@ -562,6 +562,31 @@ dialog[open]{animation:reveal .26s cubic-bezier(.16,.7,.3,1)}
 .reportEvents,.reportHelp{display:block;white-space:pre-line;margin-top:12px}
 .reportEvents[hidden]{display:none}
 @media(max-width:360px){.reportTable,.reportLabels,.report small{font-size:12px}.reportStats b{font-size:14px}}
+#labIntro{text-align:center;color:var(--sub);font-weight:500;font-size:14px}
+#labExit{color:var(--blue);min-width:48px}
+#labReview{padding:14px var(--pad);overflow:auto;overscroll-behavior:contain;font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+#labReview label,#labReview p,#labReview small{color:var(--sub);font-size:13px}
+#labClip{width:100%;background:var(--quiet);color:var(--ink);border:0;border-radius:12px;min-height:46px;font:inherit;font-size:16px;margin:4px 0 10px;padding:0 8px}
+.labPicker{position:relative}
+.labPicker #labClip{appearance:none;-webkit-appearance:none;height:46px;padding:0 26px 0 10px;text-overflow:ellipsis}
+.labPicker::after{content:'';width:7px;height:7px;border:solid var(--blue);border-width:0 2px 2px 0;position:absolute;right:14px;top:19px;transform:rotate(45deg);pointer-events:none}
+#labSummary{display:grid;grid-template-columns:1.6fr 1fr 1fr;font-variant-numeric:tabular-nums}
+#labSummary>*{border-bottom:1px solid var(--line);padding:5px 0;text-align:right}
+#labSummary>:nth-child(3n+1){text-align:left}
+#labDetails summary{cursor:pointer;font-weight:600;color:var(--blue);line-height:44px}
+#labListen button{font-size:14px;font-weight:500}
+#labListen [aria-pressed=true]{color:var(--blue)}
+#labPlayer{display:block;width:100%;height:44px;margin:10px 0}
+#labReview #labOriginal{margin:14px 0}
+#labReview #labTerms{margin-top:10px}
+#labRun,#labCopy,#labReset{font-weight:600;color:var(--blue);font-size:15px}
+#labRun{background:var(--blue);color:var(--panel);font-size:16px;min-height:52px;margin:8px var(--pad) 14px;border-radius:15px}
+#labResults h3{font-size:16px;margin-top:18px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.labCell{margin:10px 0 12px}
+.labCell b{color:var(--blue);font-size:14px;margin-right:10px}
+#labReset{color:var(--red);margin-top:20px}
+@media(max-width:360px){#labListen button{font-size:12px}#labReview{padding-inline:12px}#labRun{font-size:14px}#labSummary{font-size:14px}}
+@media(max-height:480px){#labRun{min-height:44px;margin-block:4px}}
 </style>
 </head>
 <body>
@@ -2322,6 +2347,7 @@ const diagnostics=(()=>{
   const seconds=n=>(n/RATE).toFixed(1);
   const db=(power,n)=>!n?'—':power===0?'−∞':String(Math.round(10*Math.log10(power/n)));
   const modeName=()=>{
+    if(lab)return '集音 自動  ·  ノイズ オフ  ·  1人  ·  比較用';
     const input=roomMic?pickupNames[pickup]:deviceMic?'端末補正':rawMic?'端末入力':'標準';
     const noise=!micFilters()||pickup==='raw'?'オフ':humNames[filters.hum]+(filters.lowCut?' ＋ 120 Hz':'');
     return '集音 '+input+'  ·  ノイズ '+noise+'  ·  '+(job.people==='auto'?'人数 自動':job.people+'人');
@@ -2507,12 +2533,252 @@ const diagnostics=(()=>{
   }
   $('meter').onclick=$('reportBtn').onclick=open;
   sheet.addEventListener('close',()=>{view=null;});
-  return {available:()=>!!d,begin,connection,event,audio,sent,response,refresh,stop,finish,clear};
+  return {available:()=>!!d,begin,connection,event,audio,sent,response,refresh,stop,finish,clear,report};
 })();
+// Opt-in lab. The worklet produces time-aligned 16 kHz mono blocks before
+// processing and after RoomLevel(auto). Only the latter goes to the live socket.
+const lab=params.get('compare')==='1'?(()=>{
+  const width=150; // 15 seconds, in 100 ms worklet blocks
+  const clips=[],names=['原音','自動補正'];
+  let index=0,variant=0,url='',session=null;
+  const modes=['Live・発話検出オン','Live・発話検出オフ','Groq・Whisper Large V3'];
+  const section=document.createElement('section');
+  section.id='labReview';section.hidden=true;
+  section.innerHTML=`
+    <label for="labClip">比較する区間</label>
+    <div class="labPicker"><select id="labClip"></select></div>
+    <div id="labListen" class="group"><button>原音</button><button>自動補正</button></div>
+    <audio id="labPlayer" controls preload="metadata"></audio>
+    <div id="labSummary"></div>
+    <div id="labOriginal"></div>
+    <p id="labTerms"></p>
+    <button id="labCopy">診断と比較結果をコピー</button>
+    <details id="labDetails" hidden><summary>認識した文章を見る</summary><div id="labResults"></div></details>
+    <p>コピーには数値と設定だけを含みます。文字数は正解率を表しません。</p>
+    <button id="labReset">録音を消してやり直す</button>`;
+  const run=document.createElement('button');
+  run.id='labRun';run.hidden=true;
+  $('live').before(section,run);
+  const head=document.querySelector('header h1');
+  head.textContent='集音テスト';
+  $('all').hidden=true;
+  const exit=button(head.parentNode,'','戻る',()=>{
+    if(job||session||clips.length&&!confirm('テスト音声と比較結果を消して戻りますか？'))return;
+    erase();
+    location.replace(location.pathname+'?v=71');
+  });
+  head.before(exit);exit.id='labExit';
+  const choices=document.querySelector('.captureOptions');
+  choices.hidden=true;
+  const intro=document.createElement('div');
+  intro.id='labIntro';intro.textContent='1人　·　集音 自動　·　ノイズ オフ';
+  choices.after(intro);
+  const player=$('labPlayer'),select=$('labClip');
+  const count=s=>Array.from((s||'').replace(/\s/g,'')).length;
+  const stamp=n=>clock(Math.floor(n/10));
+  function capture(data){
+    if(!Array.isArray(data)||data[0]?.byteLength!==3200||data[1]?.byteLength!==3200){
+      notice='比較用の音声を取得できませんでした。';stop();return null;
+    }
+    let c=clips.at(-1);
+    if(!c||c.n===width){
+      if(clips.length>=40){stop();return null;}
+      c={start:clips.length*width,n:0,pcm:[new Int16Array(240000),new Int16Array(240000)],
+        partials:0,finals:0,starts:0,ends:0,text:'',results:[]};
+      clips.push(c);
+    }
+    const [raw,pcm]=data;
+    c.pcm[0].set(new Int16Array(raw),c.n*1600);
+    c.pcm[1].set(new Int16Array(pcm),c.n*1600);c.n++;
+    let ss=0;
+    for(const x of new Int16Array(raw))ss+=x*x;
+    return {pcm,inputPower:ss/1600/32768**2};
+  }
+  // Receive time in the original stream, not inferred speech timestamps.
+  function response(m){
+    const c=clips.at(-1);if(!c)return;
+    if(m.voiceActivity?.type==='ACTIVITY_START')c.starts++;
+    if(m.voiceActivity?.type==='ACTIVITY_END')c.ends++;
+    const sc=m.serverContent;
+    if(sc?.interimInputTranscription?.text?.trim())c.partials++;
+    if(sc?.inputTranscription?.text?.trim()){c.finals++;c.text+=sc.inputTranscription.text;}
+  }
+  function level(pcm){
+    let power=0,peak=0,clipped=0;
+    for(const x of pcm){
+      power+=x*x;peak=Math.max(peak,Math.abs(x));
+      if(x===-32768||x===32767)clipped++;
+    }
+    const db=x=>x?(20*Math.log10(x/32768)).toFixed(1):'−∞';
+    return {rms:db(Math.sqrt(power/pcm.length)),peak:db(peak),clipped};
+  }
+  function range(c){
+    return stamp(c.start)+' – '+stamp(c.start+c.n)+'　'+(c.n/10).toFixed(1)+'秒';
+  }
+  function finish(){
+    if(!clips.length)return;
+    select.replaceChildren();
+    for(const [i,c] of clips.entries()){
+      c.pcm=c.pcm.map(a=>a.subarray(0,c.n*1600));
+      c.levels=c.pcm.map(level);
+      select.add(new Option(range(c)+'　'+(c.finals?'確定 '+c.finals:c.partials?'暫定のみ':'文字なし'),i));
+    }
+    index=Math.max(0,clips.findIndex(c=>!c.finals&&!c.partials&&c.n===width));
+    select.value=String(index);listen(0);draw();
+  }
+  function releaseAudio(){
+    player.pause();
+    if(url){player.removeAttribute('src');player.load();URL.revokeObjectURL(url);url='';}
+  }
+  function erase(){
+    releaseAudio();clips.length=0;index=0;
+    $('labResults').replaceChildren();$('labSummary').replaceChildren();$('labOriginal').textContent='';
+    $('labDetails').open=false;select.replaceChildren();
+    $('sample').textContent='';diagnostics.clear();
+  }
+  function listen(i){
+    releaseAudio();variant=i;
+    const c=clips[index];
+    url=URL.createObjectURL(MeetingAI.wavBlob(c.pcm[i]));player.src=url;
+    [...$('labListen').children].forEach((b,j)=>{
+      b.textContent=names[j]+' '+c.levels[j].rms+' dBFS';b.setAttribute('aria-pressed',String(i===j));
+    });
+  }
+  select.onchange=()=>{if(!session){index=Number(select.value);notice='';listen(variant);draw();}};
+  [...$('labListen').children].forEach((b,i)=>b.onclick=()=>listen(i));
+  function metrics(r){
+    if(r.error)return r.error;
+    if(!r.stats)return count(r.text)+'字';
+    const s=r.stats;
+    return '確定 '+count(r.text)+'字・暫定 '+s.partials+'回・確定 '+s.finals+'回';
+  }
+  function report(){
+    const lines=[diagnostics.report(),'比較　'+DEFAULT_MODELS.live+' / VERBATIM / ja-JP / 辞書なし',
+      '区間は収録音声基準。録音時の通知は受信時点で集計。'];
+    clips.forEach(c=>{
+      lines.push(range(c)+'　録音時 開始 '+c.starts+' 終了 '+c.ends+' 暫定 '+c.partials+' 確定 '+c.finals+' ('+count(c.text)+'字)');
+      c.levels.forEach((l,v)=>lines.push(names[v]+' 平均 '+l.rms+' 最大 '+l.peak+' dBFS 上限値 '+l.clipped+'サンプル'));
+      c.results.forEach((r,i)=>{
+        if(!r)return;
+        const s=r.stats;
+        lines.push(names[i%2]+' '+modes[Math.floor(i/2)]+' '+metrics(r)+(s?
+          ' 送出 '+(s.sent/RATE).toFixed(1)+'秒 応答 '+s.replies+' 開始 '+s.starts+' 終了 '+s.ends+
+          ' 空確定 '+s.emptyFinals+' 暫定消去 '+s.cleared+' 末尾暫定 '+count(r.interim)+'字 待ち '+r.pending+' B'+
+          (r.timedOut?' 送出後12秒で計測終了':' 接続終了'):''));
+      });
+    });
+    return lines.join('\n');
+  }
+  function put(parent,tag,text,cls=''){
+    const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e;
+  }
+  function draw(){
+    if(!clips.length||job)return;
+    const c=clips[index],groq=!!keyFor('groq');
+    select.disabled=$('labReset').disabled=exit.disabled=$('openSetup').disabled=!!session;
+    const original=$('labOriginal');original.replaceChildren();
+    put(original,'b','録音時のLive　暫定 '+c.partials+'回・確定 '+c.finals+'回');
+    put(original,'div',c.text||'確定文なし');
+    put(original,'small','受信時刻で集計。発話とずれる場合があります。');
+    $('labTerms').textContent=notice||(session?'比較中は画面を開いたままにしてください。':
+      'この区間をGoogleに4回'+(groq?'、Groqに2回':'')+'送信し、API利用枠を使います。約2分。'+
+      (groq?'':'Groqはキー未設定のため省略します。'));
+    if(!session)run.textContent=(c.results.length?'もう一度比較':'この区間を比較')+'（'+(groq?6:4)+'条件）';
+    const table=$('labResults');table.replaceChildren();
+    const summary=$('labSummary');summary.replaceChildren();
+    $('labDetails').hidden=!c.results.length;
+    $('labOriginal').hidden=!!c.results.length;
+    if(c.results.length){
+      for(const h of ['確定文字数',...names])put(summary,'small',h);
+      for(let m=0;m<(c.results[4]||groq?3:2);m++){
+        put(summary,'span',['Live 検出オン','Live 検出オフ','Groq'][m]);
+        for(let v=0;v<2;v++){
+          const r=c.results[2*m+v];
+          put(summary,'b',!r?'—':r.error?'エラー':count(r.text)+'字');
+        }
+      }
+      put(table,'h3','録音時のLive');
+      put(table,'div',c.text||'確定文なし');
+      put(table,'small','受信時刻で集計。発話とずれる場合があります。');
+    }
+    for(let m=0;m<modes.length;m++){
+      if(!c.results[2*m]&&!c.results[2*m+1])continue;
+      put(table,'h3',modes[m]);
+      for(let v=0;v<2;v++){
+        const r=c.results[2*m+v];if(!r)continue;
+        const box=put(table,'div','','labCell');
+        put(box,'b',names[v]);put(box,'small',metrics(r));
+        if(!r.error)put(box,'div',r.text|| (r.interim?'暫定のみ　'+r.interim:'文字なし'));
+      }
+    }
+  }
+  async function compare(){
+    if(session){session.abort();return;}
+    if(!ensureKey('live'))return;
+    player.pause();
+    const c=clips[index],groq=!!keyFor('groq'),total=groq?6:4;
+    const ctrl=session=new AbortController();
+    const signal=ctrl.signal;
+    let lock;
+    notice='';c.results=[];draw();run.textContent='中止';section.scrollTop=0;
+    try{
+      try{lock=await navigator.wakeLock?.request('screen');}catch{}
+      for(let i=0;i<total&&!signal.aborted;i++){
+        const v=i%2,pcm=c.pcm[v],last=i>=4;
+        run.textContent='中止　'+(i+1)+' / '+total+'　'+['Live 検出オン','Live 検出オフ','Groq'][Math.floor(i/2)]+'・'+names[v];
+        try{
+          if(last){
+            const rows=await MeetingAI.transcribeGroq({pcm,start:0,key:keyFor('groq'),signal});
+            c.results[i]={text:rows.map(r=>r.text).join('')};
+          }else{
+            const result=await MeetingAI.replayLive(pcm,keyFor('live'),signal,()=>{},{manual:i>=2});
+            c.results[i]={text:result.final,interim:result.interim,stats:result.stats,pending:result.pending,timedOut:result.timedOut};
+          }
+        }catch(e){
+          if(signal.aborted)break;
+          c.results[i]={error:e.status===429?'利用上限':!keyFor(last?'groq':'live')?'キー未設定':'通信・処理エラー'};
+        }
+        draw();
+      }
+    }finally{
+      lock?.release().catch(()=>{});
+      session=null;
+      notice=signal.aborted?'比較を中止しました。':'';
+      draw();
+    }
+  }
+  run.onclick=compare;
+  $('labCopy').onclick=async()=>{
+    const ok=await copyWhenReady(Promise.resolve(report()),true);
+    $('labCopy').textContent=ok?'コピー済み':'コピーできませんでした';
+    setTimeout(()=>$('labCopy').textContent='診断と比較結果をコピー',2000);
+  };
+  $('labReset').onclick=()=>{
+    if(session||!confirm('テスト音声と比較結果を消しますか？'))return;
+    erase();notice='';render();
+  };
+  window.addEventListener('pagehide',()=>{session?.abort();player.pause();});
+  function show(){
+    const ready=!job&&clips.length>0;
+    exit.disabled=!!job||!!session;
+    section.hidden=run.hidden=!ready;
+    $('live').hidden=$('take').hidden=ready;
+    $('fileMode').hidden=true;
+    $('people').disabled=true;
+    if(ready){
+      $('state').textContent='聞き比べ';$('provider').textContent='';
+      draw();
+    }else if(!job){
+      $('state').textContent='比較用の録音';
+      $('hint').textContent=notice||'自動補正した音をGemini Liveに送ります。停止後に同じ区間の原音と比較できます。\n\n最長10分。音声と結果はこのタブだけに一時保持し、ノートには保存しません。';
+    }
+  }
+  return {render:show,capture,response,finish,hasAudio:()=>!!clips.length};
+})():null;
 // Home owns only its mode and notes. The production draft remains independent.
 const HOME = 's2t_home_', RATE = 16000;
 let mode = setting('mode') || 'VERBATIM';
-let timing = localStorage.getItem(HOME+'timing') === 'record' ? 'record' : 'instant';
+let timing = !lab && localStorage.getItem(HOME+'timing') === 'record' ? 'record' : 'instant';
 let attempt = 0, job = null, current = null, notice = '', storageWarning = '';
 const clock = seconds => [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
 function provider(next) {
@@ -2564,6 +2830,7 @@ function content() {
   return [job.previous?.text, ...job.parts.map(p=>join(p.text,p.interim))].filter(Boolean).join('\n\n');
 }
 function saveNote() {
+  if(lab)return;
   const text=content();
   if (!text || text === job.previous?.text) return;
   undoText=null;discardUndoAudio();
@@ -2669,6 +2936,7 @@ function render() {
   }
   $('recovery').hidden=!retry;
   paintText();
+  lab?.render();
 }
 function refreshKeys(){
   if(!job&&!analysis&&!tidying&&!els.setup.open)render();
@@ -2756,8 +3024,9 @@ function connectLive(part) {
   ws.onopen=()=>{
     if(!valid()||ws.readyState!==WebSocket.OPEN)return;
     send({setup:{
-      model:'models/'+modelFor('live'),generationConfig:{responseModalities:['TEXT']},
-      inputAudioTranscription:{languageCodes:['ja-JP'],mode,...(dict.vocab.length?{customVocabulary:dict.vocab}:{})}
+      model:'models/'+(lab?DEFAULT_MODELS.live:modelFor('live')),generationConfig:{responseModalities:['TEXT']},
+      inputAudioTranscription:lab?{languageCodes:['ja-JP'],mode:'VERBATIM'}:
+        {languageCodes:['ja-JP'],mode,...(dict.vocab.length?{customVocabulary:dict.vocab}:{})}
     }});
   };
   ws.onerror=ws.onclose=fail;
@@ -2767,6 +3036,7 @@ function connectLive(part) {
     let m;
     try{m=JSON.parse(typeof ev.data==='string'?ev.data:new TextDecoder().decode(ev.data));}catch{return;}
     const sc=m.serverContent;
+    lab?.response(m);
     const interim=sc?.interimInputTranscription?.text;
     const draft=interim?applyDict(interim):'';
     diagnostics.response(m,draft!==part.interim);
@@ -2788,7 +3058,7 @@ function connectLive(part) {
     if(sc?.inputTranscription?.text?.trim()) {
       const text=applyDict(tidy(sc.inputTranscription.text)).trim();
       liveRow(part,sc.inputTranscription,text);
-      part.text=mode==='SMART'?text:join(part.text,text);
+      part.text=!lab&&mode==='SMART'?text:join(part.text,text);
       part.interim='';
       paintText();saveNote();
       if(part.flushed){clearTimeout(part.timeout);part.timeout=setTimeout(close,450);}
@@ -2806,6 +3076,10 @@ function sendAudio(ws,buffer){
 }
 function capture(data) {
   if(job?.phase!=='recording')return;
+  if(lab){
+    data=lab.capture(data);
+    if(!data)return;
+  }
   const buffer=data.pcm??data;
   const outputPower=updateMeter(buffer);
   diagnostics.audio(data.inputPower,outputPower,buffer.byteLength/2);
@@ -2818,7 +3092,7 @@ function capture(data) {
   }
 }
 function select(next) {
-  if(job||tidying||next===timing)return;
+  if(lab||job||tidying||next===timing)return;
   notice='';timing=next;
   try{localStorage.setItem(HOME+'timing',timing);}catch{}
   render();
@@ -2829,7 +3103,7 @@ $('recordMode').onclick=()=>select('record');
 function prepare(id,progress) {
   diagnostics.clear();
   notice='';
-  const people=selectedPeople();
+  const people=lab?'1':selectedPeople();
   const meeting=meetingFor(people,current);
   noteView='body';analysisNotice='';
   job={people,meeting,blocks:[],samples:0,id:current&&!current.legacy?current.id:newId(),startedAt:Date.now(),previous:current,seconds:current?.seconds||0,
@@ -2838,6 +3112,7 @@ function prepare(id,progress) {
   render();
 }
 async function start() {
+  if(lab?.hasAudio())return;
   const id=provider(timing);
   if(!readyForCapture(id))return;
   const token=++attempt;
@@ -2847,7 +3122,7 @@ async function start() {
       diagnostics.event('マイク中断');
       notice='マイクの入力が中断されました。';
       stop();
-    });
+    },!!lab);
     if(token!==attempt)return;
     if(missingKeys(id).length){
       ++attempt;cleanupAudio();releaseScreen();job=null;render();return;
@@ -2858,6 +3133,7 @@ async function start() {
     addPart(id);
     const start=performance.now();
     function tick() {
+      if(lab&&performance.now()-start>=600000){stop();return;}
       job.seconds=(job.previous?.seconds||0)+Math.floor((performance.now()-start)/1000);
       $('elapsed').textContent=clock(job.seconds);
       diagnostics.refresh();
@@ -2880,6 +3156,10 @@ async function stop() {
   cleanupAudio();render();
   await Promise.all(job.parts.map(p=>p.end?.()));
   diagnostics.finish();
+  if(lab){
+    releaseScreen();job=null;
+    lab.finish();render();return;
+  }
   await processRecording();
 }
 // Each completed slice advances the retry cursor only after a successful response.
