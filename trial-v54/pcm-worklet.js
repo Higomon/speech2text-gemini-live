@@ -113,7 +113,7 @@ class LowCut {
 
 // 机上の1台で収録する会議用。既に溜めた100msの中で先読みし、送信を遅らせない。
 class RoomLevel {
-  constructor(systemGain) {
+  constructor(systemGain, lowCutHz = 80) {
     this.maxGain = systemGain ? 10 : 18;
     this.wideMax = systemGain ? 32 : 48;
     this.weakVoiceMax = systemGain ? this.wideMax : 192;
@@ -122,11 +122,11 @@ class RoomLevel {
     this.gain = 1;
     this.floor = .0005;
     this.hold = 0;
-    // 16 kHz に変換後、机の振動などの低域を抑える 80 Hz のハイパス。
-    this.lowCut = new LowCut(80);
+    // 旧画面は従来の 80 Hz。自動音量補正のみの場合は 0 を指定する。
+    this.lowCut = lowCutHz ? new LowCut(lowCutHz) : null;
   }
   adjust(x, limits) {
-    this.lowCut.apply(x);
+    this.lowCut?.apply(x);
     // 10ms ごとの実効値。単発の打音を声と誤認しにくくするため上位2区間を除く。
     let low = Infinity, top = 0, second = 0, level = 0;
     for (let j = 0; j < x.length; j += 160) {
@@ -190,14 +190,15 @@ class PcmWorklet extends AudioWorkletProcessor {
     super();
     this.rawMic = options?.processorOptions?.rawMic;
     this.debug = options?.processorOptions?.debug;
+    const newLevel = () => new RoomLevel(options?.processorOptions?.systemGain, options?.processorOptions?.roomLowCutHz);
     if (options?.processorOptions?.compare) {
       this.comparison = ['auto', 'wide'].map(mode => {
-        const level = new RoomLevel(options.processorOptions.systemGain);
+        const level = newLevel();
         level.mode = mode;
         return level;
       });
     } else if (options?.processorOptions?.room && !this.rawMic) {
-      this.room = new RoomLevel(options.processorOptions.systemGain);
+      this.room = newLevel();
       this.room.mode = options.processorOptions.pickup || 'auto';
     }
     this.setFilters(options?.processorOptions?.filters, true);
@@ -208,7 +209,7 @@ class PcmWorklet extends AudioWorkletProcessor {
       }
       if (!this.room || !['auto', 'near', 'wide', 'raw'].includes(data) || this.room.mode === data) return;
       if (this.room.mode === 'raw') {
-        this.room = new RoomLevel(options.processorOptions.systemGain);
+        this.room = newLevel();
         this.setFilters(this.filters, true);
       }
       this.room.mode = data;
