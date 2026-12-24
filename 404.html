@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Speech2Text</title>
+</head>
+<body>
+<a href="/speech2text-gemini-live/">Speech2Text を開く</a>
+<script>
+const home = document.querySelector('a').pathname;
+const path = location.pathname;
+if (path.startsWith(home) && /^(?:preview|meeting-demo|trial-v54(?:\/(?:app|home|switch))?)(?:\/index\.html|\/)?$/.test(path.slice(home.length))) {
+  location.replace(home);
+}
+</script>
+</body>
+</html>
