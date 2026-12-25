@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = "83";
+const VERSION = "84";
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
 }
@@ -11,7 +11,7 @@ const EXPORT_APP = 'speech2text-live';
 let undoText = null; // この画面で直前に消去・整形した本文だけを復元する
 // モデル。設定で選ばなければ（おまかせ）この既定を使う。既定はアプリの更新で変える
 const DEFAULT_MODELS = {
-  live: 'gemini-transcribe-live-1',   // 文字起こし
+  live: 'gemini-transcribe-live-1',   // Live モード専用
   fast: 'gemini-flash-lite-latest',   // 整える・話題別・要点（速い）。-latest は Google が常に最新版に差し替える
   smart: 'gemini-3.5-flash',          // 議事録・メール（少し遅いが正確）。使えなくなったら fast の既定で行う
 };
@@ -107,8 +107,8 @@ let lastPage = 'key';
 function updateOverview() {
   const key = getKey();
   const groq = groqSettings();
-  $('keySummary').textContent = !key ? uiText('未設定 · Live と話者分離用') : uiText('設定済み · Gemini Live');
-  $('groqSummary').textContent = groq ? uiText('設定済み · Whisper Large V3') : uiText('未設定 · 録音とファイル用');
+  $('keySummary').textContent = !key ? uiText('未設定 · 録音・Live・話者分離用') : uiText('設定済み · Transcribe 1 / Live');
+  $('groqSummary').textContent = groq ? uiText('設定済み · Whisper Large V3') : uiText('任意 · Whisper Large V3');
   $('keySummary').classList.toggle('prompt', !keyFor('live'));
   $('groqSummary').classList.toggle('prompt', !groq);
   if(key && !keyFor('live')) $('keySummary').textContent = uiText('キーの形式を確認してください');
@@ -261,6 +261,9 @@ els.setup.oncancel = e => {
 $('goKey').onclick = () => showPage('key');
 
 $('resetModels').onclick = () => {
+  if (job || tidying) return;
+  localStorage.removeItem(MEETING_ENGINE);
+  render();
   fillModelSelects({});
   saveModels();
   Object.keys(MODEL_SELECTS).forEach(slot => checkModel(slot, '', ''));
@@ -1809,13 +1812,13 @@ if(!lab){
   title.append(heading,$('provider'));
 }
 let mode = setting('mode') || 'VERBATIM';
-let timing = !lab && localStorage.getItem(HOME+'timing') === 'record' ? 'record' : 'instant';
+let timing = lab || localStorage.getItem(HOME+'timing') === 'instant' ? 'instant' : 'record';
 let attempt = 0, job = null, current = null, notice = '', storageWarning = '';
 const clock = seconds => [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
 function provider(next) {
   if (next === 'instant') return 'live';
-  // Keep an explicit Gemini selection. An absent Groq key never selects a provider.
-  return localStorage.getItem(MEETING_ENGINE)==='gemini' ? 'google' : 'groq';
+  // Record and import use Transcribe 1 unless the user explicitly chose Groq.
+  return localStorage.getItem(MEETING_ENGINE)==='groq' ? 'groq' : 'google';
 }
 const label = { live:'Gemini Live', google:'Gemini', groq:'Groq' };
 const service = { live:'Gemini Live', google:'Gemini Transcribe 1', groq:'Groq Whisper Large V3' };

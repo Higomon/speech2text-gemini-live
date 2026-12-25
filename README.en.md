@@ -2,8 +2,8 @@
 
 **Transcribe Japanese on your phone. Edit the transcript on your computer.** [Japanese guide](README.md)
 
-- **Live** shows the transcript as you speak.
-- **Record** transcribes recordings and imported audio files.
+- **Record** uses Gemini Transcribe 1 by default. It transcribes audio after you stop recording or import a file.
+- **Live** uses Gemini Live to show the transcript as you speak.
 - **Speaker view** labels speakers and lets you edit or merge turns.
 - **Format** cleans up text or creates minutes in the original language.
 - **Share** lets you transfer a .txt file with speaker names and timestamps.
@@ -22,7 +22,7 @@ Live mode, speaker view, and sharing. The English dialogue is sample text. Speec
 ## Quick start
 
 1. In settings (top right), enter your [Gemini](https://aistudio.google.com/apikey) or [Groq](https://console.groq.com/keys) API key.
-2. Choose Live on the left or Record on the right, then select the number of speakers.
+2. Choose Live on the left or Record on the right, then select the number of speakers. To use Groq for Record, choose it in Settings under Models.
 3. Get consent. Use the bottom button to start and stop recording. Keep the screen on.
 4. In speaker view, open the three-dot menu to share or save the .txt file.
 
