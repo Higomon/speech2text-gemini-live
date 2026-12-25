@@ -1,6 +1,10 @@
 'use strict';
 // Only UI strings. Never look up notes, names, transcript text or model prompts here.
 const uiEnglish = {
+  "（約5秒ごと）": " (about every 5 s)",
+  "約5秒ごとに音声を送信し、結果が届き次第表示します。": "Audio is sent about every 5 seconds. Text appears as each result arrives.",
+  "約5秒ごとに文字起こしします": "Transcribing about every 5 seconds",
+  "文字起こしを一時中断。録音は継続し、停止後に再試行します。": "Transcription paused. Recording continues. Unfinished audio will be retried when you stop.",
   "録音": "Record",
   "1人": "Solo",
   "1人（分離なし）": "One speaker",

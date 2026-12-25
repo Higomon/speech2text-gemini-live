@@ -186,13 +186,15 @@ window.MeetingAI = (() => {
     return response.steps;
   }
 
-  // 診断時だけ、話者分離を使わずにLiveと同じ日本語の録音を比較する。
-  async function compareClip(pcm, key, signal) {
+  // Short clips and single-speaker recordings use the same transcription endpoint.
+  async function compareClip(pcm, key, signal, {mode, vocab} = {}) {
     if (!(pcm instanceof Int16Array) || !pcm.length || pcm.length > 60 * RATE) {
       throw new RangeError('比較できる音声は60秒までです。');
     }
     const steps = await transcriptionSteps(pcm, {
-      language_codes: ['ja-JP'], mode: {type: 'verbatim', timestamp_granularities: ['word']},
+      language_codes: ['ja-JP'],
+      ...(vocab?.length ? {custom_vocabulary:vocab} : {}),
+      mode: mode==='SMART' ? 'smart' : {type: 'verbatim', timestamp_granularities: ['word']},
     }, key, signal);
     return steps.filter(step => step.type === 'model_output')
       .flatMap(step => step.content || []).filter(part => part.type === 'text')

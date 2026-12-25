@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = "84";
+const VERSION = "85";
 function setting(name) {
   return localStorage.getItem('s2t_preview_' + name) ?? localStorage.getItem('s2t_' + name);
 }
@@ -10,8 +10,10 @@ const DICT_STORE = 's2t_preview_dict';
 const EXPORT_APP = 'speech2text-live';
 let undoText = null; // この画面で直前に消去・整形した本文だけを復元する
 // モデル。設定で選ばなければ（おまかせ）この既定を使う。既定はアプリの更新で変える
+const TRANSCRIBE = 'gemini-transcribe-1';
+const STREAMING = 'gemini-transcribe-live-1';
 const DEFAULT_MODELS = {
-  live: 'gemini-transcribe-live-1',   // Live モード専用
+  live: TRANSCRIBE,
   fast: 'gemini-flash-lite-latest',   // 整える・話題別・要点（速い）。-latest は Google が常に最新版に差し替える
   smart: 'gemini-3.5-flash',          // 議事録・メール（少し遅いが正確）。使えなくなったら fast の既定で行う
 };
@@ -215,6 +217,7 @@ function showPage(page) {
   if (home) updateOverview();
   else lastPage = page;
   if (page === 'models') {
+    if (modelFor('live') === TRANSCRIBE) checkModel('live', TRANSCRIBE);
     const key = getKey();
     $('goKey').hidden = validKey(key);
     if (validKey(key)) loadModelList(key);
@@ -263,9 +266,9 @@ $('goKey').onclick = () => showPage('key');
 $('resetModels').onclick = () => {
   if (job || tidying) return;
   localStorage.removeItem(MEETING_ENGINE);
-  render();
   fillModelSelects({});
   saveModels();
+  render();
   Object.keys(MODEL_SELECTS).forEach(slot => checkModel(slot, '', ''));
 };
 
@@ -337,13 +340,20 @@ async function probeAll(key, request) {
 function fillModelSelects(chosen) {
   paidHidden = 0;
   Object.entries(MODEL_SELECTS).forEach(([slot, sel]) => {
-    const list = modelList ? (slot === 'live' ? modelList.live : modelList.text) : [];
+    const list = slot === 'live' ? (modelList?.live || [{id:STREAMING}]) : (modelList?.text || []);
     const cur = chosen[slot] || '';
     sel.innerHTML = '';
     const auto = document.createElement('option');
-    auto.value = ''; auto.textContent = uiIsEnglish() ? `Auto (${DEFAULT_MODELS[slot].replace(/^gemini-/, '')})` : `おまかせ（${DEFAULT_MODELS[slot].replace(/^gemini-/, '')}）`;
+    auto.value = '';
+    const name = slot === 'live' ? 'Transcribe 1' : DEFAULT_MODELS[slot].replace(/^gemini-/, '');
+    auto.textContent = uiIsEnglish() ? 'Auto (' + name + ')' : 'おまかせ（' + name + '）';
     sel.appendChild(auto);
     const ids = new Set();
+    // The short-clip option is available without a successful streaming model lookup.
+    if (slot === 'live') {
+      sel.add(new Option(TRANSCRIBE + uiText('（約5秒ごと）'), TRANSCRIBE));
+      ids.add(TRANSCRIBE);
+    }
     // このキーで使えないモデル（有料枠のみ・廃止など）は出さない。今選んでいるものだけは、理由を添えて残す
     let hiddenPaid = 0;
     list.forEach((m) => {
@@ -377,7 +387,7 @@ async function loadModelList(key) {
     if (request !== listRequest) return;
     const all = (j.models || []).map((m) => ({ id: m.name.replace(/^models\//, ''), name: m.displayName || '', methods: m.supportedGenerationMethods || [] }));
     modelList = {
-      live: all.filter((m) => m.methods.includes('bidiGenerateContent') && /transcribe/i.test(m.id)),
+      live: all.filter((m) => m.id !== TRANSCRIBE && m.methods.includes('bidiGenerateContent') && /transcribe/i.test(m.id)),
       text: all.filter((m) => m.methods.includes('generateContent') && /^(gemini|gemma)/.test(m.id) && !TEXT_EXCLUDE.test(m.id)),
     };
     const tag = keyTag(key);
@@ -392,6 +402,11 @@ async function loadModelList(key) {
 // 選んだモデルが、このキー（無料枠）で使えるかを 1 回だけ確かめる
 async function checkModel(slot, model, key) {
   const stat = $('m' + slot[0].toUpperCase() + slot.slice(1) + 'Stat');
+  if (slot === 'live' && (model || DEFAULT_MODELS.live) === TRANSCRIBE) {
+    stat.className = 'mstat';
+    stat.textContent = uiText('約5秒ごとに音声を送信し、結果が届き次第表示します。');
+    return;
+  }
   if (!model) { stat.className = 'mstat'; stat.textContent = ''; return; }
   if (!key) { stat.className = 'mstat'; stat.textContent = uiText('キーを入れると、使えるかを確かめられます。'); return; }
   stat.className = 'mstat'; stat.textContent = uiText('確かめています…');
@@ -1816,11 +1831,11 @@ let timing = lab || localStorage.getItem(HOME+'timing') === 'instant' ? 'instant
 let attempt = 0, job = null, current = null, notice = '', storageWarning = '';
 const clock = seconds => [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
 function provider(next) {
-  if (next === 'instant') return 'live';
+  if (next === 'instant') return !lab && modelFor('live') === TRANSCRIBE ? 'google' : 'live';
   // Record and import use Transcribe 1 unless the user explicitly chose Groq.
   return localStorage.getItem(MEETING_ENGINE)==='groq' ? 'groq' : 'google';
 }
-const label = { live:'Gemini Live', google:'Gemini', groq:'Groq' };
+const label = { live:'Gemini Live', google:'Gemini Transcribe 1', groq:'Groq' };
 const service = { live:'Gemini Live', google:'Gemini Transcribe 1', groq:'Groq Whisper Large V3' };
 function keyFor(id) {
   if(id==='groq')return groqSettings()?.key;
@@ -1975,7 +1990,8 @@ function render() {
     }else if(current){
       if(current.legacy)hint=uiText('編集・整形・追記は新しいノートに保存します。');
     }else if(waiting){
-      if(id==='groq'&&selectedPeople()!=='1')hint=speakerHint(id);
+      if(timing==='instant'&&id==='google')hint=uiText('約5秒ごとに文字起こしします');
+      else if(id==='groq'&&selectedPeople()!=='1')hint=speakerHint(id);
       else if(selectedPeople()!=='1')hint=uiText('停止後に話者ごとに分けます');
       else hint=timing==='instant'?uiText('話した言葉がここに表示されます'):uiText('停止後に文字起こしします');
     }
@@ -2036,6 +2052,11 @@ function addPart(id) {
   job.provider=id;
   job.parts.push(part);
   if(id==='live')connectLive(part);
+  if(id==='google' && timing==='instant'){
+    part.clips={mode,vocab:dict.vocab,frame:0};
+    // Stop waits for the current request before processing the remaining samples.
+    part.end=()=>part.clips.pending;
+  }
   return part;
 }
 function connectLive(part) {
@@ -2091,7 +2112,7 @@ function connectLive(part) {
   ws.onopen=()=>{
     if(!valid()||ws.readyState!==WebSocket.OPEN)return;
     send({setup:{
-      model:'models/'+(lab?DEFAULT_MODELS.live:modelFor('live')),generationConfig:{responseModalities:['TEXT']},
+      model:'models/'+(lab?STREAMING:modelFor('live')),generationConfig:{responseModalities:['TEXT']},
       inputAudioTranscription:lab?{languageCodes:['ja-JP'],mode:'VERBATIM'}:
         {languageCodes:['ja-JP'],mode,...(dict.vocab.length?{customVocabulary:dict.vocab}:{})}
     }});
@@ -2152,11 +2173,67 @@ function capture(data) {
   diagnostics.audio(data.inputPower,outputPower,buffer.byteLength/2);
   const p=job.parts.at(-1);
   trackBlock(p,buffer);
-  if(p.id!=='live'||!p.ready)p.buffers.push(buffer);
+  if(p.id!=='live'||!p.ready){
+    p.buffers.push(buffer);
+    if(p.clips)queueClip(p);
+  }
   else if(p.ws?.readyState===WebSocket.OPEN) {
     sendAudio(p.ws,buffer);
     if(Date.now()-p.since>=ROTATE_SEC*1000)rotateLive(p);
   }
+}
+// Transcribe 1 accepts complete clips. Process one at a time, retaining all PCM
+// so a failed request can resume at exactly the same sample after Stop.
+function queueClip(part) {
+  const clips=part.clips;
+  if(clips.pending || clips.paused || job.phase!=='recording' ||
+      part.endSample-part.start-part.offset < 5*RATE)return;
+  clips.pending=sendClip(part).catch(()=>{
+    clips.paused=true;
+    if(job.phase==='recording'){
+      notice=uiText('文字起こしを一時中断。録音は継続し、停止後に再試行します。');
+      render();
+    }
+  }).finally(()=>{
+    clips.pending=null;
+    queueClip(part);
+  });
+}
+async function sendClip(part) {
+  const clips=part.clips;
+  // Cut near a quiet frame, holding a short tail for the next request.
+  // Coalesce queued frames if the network is slower than the microphone.
+  const limit=Math.min(55*RATE,part.endSample-part.start-part.offset);
+  let end=clips.frame, length=0, energy=Infinity, cut=0;
+  for(let i=clips.frame;i<part.buffers.length;i++){
+    const frame=new Int16Array(part.buffers[i]);
+    length+=frame.length;
+    if(length>limit-RATE*0.4)break;
+    if(length<limit-RATE)continue;
+    let sum=0;
+    for(const v of frame)sum+=v*v;
+    const power=sum/frame.length;
+    if(power<=energy){energy=power;end=i+1;cut=length;}
+  }
+  if(!cut)throw Error('No audio frame boundary');
+  const key=keyFor('google');
+  if(!key)throw Error('key');
+  const pcm=new Int16Array(await new Blob(part.buffers.slice(clips.frame,end)).arrayBuffer());
+  const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),20000);
+  try{
+    const text=await MeetingAI.compareClip(pcm,key,ctrl.signal,clips);
+    const start=part.start+part.offset;
+    appendTranscript(part,[{text,start,end:start+cut}],cut);
+    clips.frame=end;
+  }finally{clearTimeout(timer);}
+}
+function appendTranscript(part,rows,count){
+  const recognized=rows.filter(r=>r.text).map(r=>({...r,text:applyDict(r.text)}));
+  if(job.meeting||part.clips)part.rows.push(...recognized);
+  const text=recognized.map(r=>r.text).join('\n');
+  part.text=part.clips?join(part.text,text):[part.text,text].filter(Boolean).join('\n');
+  part.offset+=count;
+  saveNote();paintText();
 }
 function select(next) {
   if(lab||job||tidying||next===timing)return;
@@ -2223,6 +2300,7 @@ async function stop() {
   cleanupAudio();render();
   await Promise.all(job.parts.map(p=>p.end?.()));
   diagnostics.finish();
+  if(notice===uiText('文字起こしを一時中断。録音は継続し、停止後に再試行します。'))notice='';
   if(lab){
     releaseScreen();job=null;
     lab.finish();render();return;
@@ -2238,8 +2316,9 @@ async function processRecording() {
   job.phase='processing';job.progress=uiText('文字起こし中…');
   keepScreen();render();
   try {
-    // Google batch transcription can return both words and speaker times.
-    if(job.meeting&&job.samples&&job.parts.every(p=>p.id==='google')){
+    // With no preview yet, one diarization pass can transcribe the whole take.
+    // Otherwise finish the tail before matching speakers to the displayed text.
+    if(job.meeting&&job.samples&&job.parts.every(p=>p.id==='google'&&!p.text)){
       await complete(true);return;
     }
     for(const p of job.parts) {
@@ -2258,12 +2337,8 @@ async function processRecording() {
         try {
           const start=p.start+p.offset;
           const rows=p.id==='groq'?await MeetingAI.transcribeGroq({pcm,start,key,signal}):
-            [{text:await MeetingAI.compareClip(pcm,key,signal),start,end:start+pcm.length}];
-          const recognized=rows.filter(r=>r.text).map(r=>({...r,text:applyDict(r.text)}));
-          if(job.meeting)p.rows.push(...recognized);
-          p.text=[p.text,...recognized.map(r=>r.text)].filter(Boolean).join('\n');
-          p.offset+=end;
-          saveNote();paintText();
+            [{text:await MeetingAI.compareClip(pcm,key,signal,p.clips),start,end:start+pcm.length}];
+          appendTranscript(p,rows,end);
         } finally {clearTimeout(timer);}
       }
     }
